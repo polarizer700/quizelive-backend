@@ -274,3 +274,48 @@ func (r *ModerationRepository) CountOpenFlags(ctx context.Context) (int64, error
 
 	return total, nil
 }
+
+func (r *ModerationRepository) CountOpenFlagsForQuiz(ctx context.Context, quizID uuid.UUID) (int64, error) {
+	total, err := r.q.CountOpenModerationFlagsByQuiz(ctx, quizID)
+	if err != nil {
+		return 0, mapDB(err)
+	}
+
+	return total, nil
+}
+
+func (r *ModerationRepository) UnpublishQuizzes(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	rows, err := r.q.UnpublishQuizzes(ctx, ids)
+	if err != nil {
+		return nil, mapDB(err)
+	}
+
+	return rows, nil
+}
+
+func (r *ModerationRepository) ListQuizOwners(ctx context.Context, ids []uuid.UUID) ([]repository.QuizOwnerRef, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	rows, err := r.q.ListQuizOwners(ctx, ids)
+	if err != nil {
+		return nil, mapDB(err)
+	}
+
+	owners := make([]repository.QuizOwnerRef, 0, len(rows))
+	for _, row := range rows {
+		owners = append(owners, repository.QuizOwnerRef{
+			QuizID:  row.ID,
+			OwnerID: row.OwnerID,
+			Title:   row.Title,
+			Status:  entity.QuizStatus(row.Status),
+		})
+	}
+
+	return owners, nil
+}

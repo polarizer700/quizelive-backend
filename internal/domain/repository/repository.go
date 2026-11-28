@@ -117,11 +117,35 @@ type ModerationRepository interface {
 	ListFlags(ctx context.Context, statuses []entity.ModerationFlagStatus, page Page) ([]entity.ModerationFlag, int64, error)
 	ResolveFlag(ctx context.Context, id uuid.UUID, status entity.ModerationFlagStatus, resolvedBy uuid.UUID) (entity.ModerationFlag, error)
 	CountOpenFlags(ctx context.Context) (int64, error)
+	// CountOpenFlagsForQuiz — открытые флаги одной игры: блокируют публикацию.
+	CountOpenFlagsForQuiz(ctx context.Context, quizID uuid.UUID) (int64, error)
+	// UnpublishQuizzes снимает с публикации игры со свежими флагами.
+	// Возвращает id только тех, что реально были опубликованы.
+	UnpublishQuizzes(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	// ListQuizOwners — владельцы игр для уведомлений о новых флагах.
+	ListQuizOwners(ctx context.Context, ids []uuid.UUID) ([]QuizOwnerRef, error)
 }
 
 type GameSessionRepository interface {
 	Create(ctx context.Context, quizID, hostID uuid.UUID, code string) (uuid.UUID, error)
 	Finish(ctx context.Context, sessionID uuid.UUID, finishedAt time.Time, results []GameResult) error
+}
+
+// QuizOwnerRef — владелец игры для рассылки уведомлений о модерации.
+type QuizOwnerRef struct {
+	QuizID  uuid.UUID
+	OwnerID uuid.UUID
+	Title   string
+	Status  entity.QuizStatus
+}
+
+type NotificationRepository interface {
+	Create(ctx context.Context, notification entity.Notification) (entity.Notification, error)
+	ListByUser(ctx context.Context, userID uuid.UUID, page Page) ([]entity.Notification, int64, error)
+	CountUnread(ctx context.Context, userID uuid.UUID) (int64, error)
+	// MarkRead помечает прочитанным только своё уведомление: чужое считается не найденным.
+	MarkRead(ctx context.Context, userID, id uuid.UUID) error
+	MarkAllRead(ctx context.Context, userID uuid.UUID) error
 }
 
 type QuestionRepository interface {

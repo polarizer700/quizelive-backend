@@ -126,3 +126,23 @@ SET status = $2,
     resolved_by = CASE WHEN $2 = 'open' THEN NULL ELSE sqlc.narg('resolved_by')::uuid END
 WHERE id = $1
 RETURNING id, stop_word_id, quiz_id, question_id, field, excerpt, status, created_at, resolved_at, resolved_by;
+
+-- Владельцы игр для уведомлений о новых флагах модерации.
+-- name: ListQuizOwners :many
+SELECT id, title, owner_id, status
+FROM quizzes
+WHERE id = ANY(sqlc.arg('ids')::uuid[]);
+
+-- Открытые флаги конкретной игры — проверка перед публикацией.
+-- name: CountOpenModerationFlagsByQuiz :one
+SELECT count(*)::bigint AS total
+FROM moderation_flags
+WHERE quiz_id = $1 AND status = 'open';
+
+-- Блокировка: опубликованные игры со свежими флагами снимаем с публикации.
+-- Возвращает только те, что реально были опубликованы.
+-- name: UnpublishQuizzes :many
+UPDATE quizzes
+SET status = 'draft', updated_at = now()
+WHERE id = ANY(sqlc.arg('ids')::uuid[]) AND status = 'published'
+RETURNING id;

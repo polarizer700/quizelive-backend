@@ -41,6 +41,7 @@ func Module() fx.Option {
 		fx.Provide(repository.NewPasswordResetRepository),
 		fx.Provide(repository.NewStopWordRepository),
 		fx.Provide(repository.NewModerationRepository),
+		fx.Provide(repository.NewNotificationRepository),
 		fx.Provide(asUserRepository),
 		fx.Provide(asRefreshTokenRepository),
 		fx.Provide(asEmailVerificationRepository),
@@ -50,6 +51,7 @@ func Module() fx.Option {
 		fx.Provide(asRoundRepository),
 		fx.Provide(asStopWordRepository),
 		fx.Provide(asModerationRepository),
+		fx.Provide(asNotificationRepository),
 		fx.Provide(asQuizScanner),
 		fx.Provide(asPasswordHasher),
 		fx.Provide(asTokenIssuer),
@@ -58,6 +60,7 @@ func Module() fx.Option {
 		fx.Provide(newAuth),
 		fx.Provide(usecase.NewUsers),
 		fx.Provide(usecase.NewModeration),
+		fx.Provide(usecase.NewNotifications),
 		fx.Provide(usecase.NewQuizzes),
 		fx.Provide(usecase.NewQuestions),
 		fx.Provide(usecase.NewRounds),
@@ -157,6 +160,10 @@ func asModerationRepository(repo *repository.ModerationRepository) domainrepo.Mo
 	return repo
 }
 
+func asNotificationRepository(repo *repository.NotificationRepository) domainrepo.NotificationRepository {
+	return repo
+}
+
 func asQuizScanner(moderation *usecase.Moderation) usecase.QuizScanner { return moderation }
 
 func asSessionRepository(repo *repository.SessionRepository) domainrepo.GameSessionRepository {
@@ -177,6 +184,7 @@ func newHTTPServer(
 	questions *usecase.Questions,
 	rounds *usecase.Rounds,
 	moderation *usecase.Moderation,
+	notifications *usecase.Notifications,
 	tokens auth.TokenIssuer,
 ) *http.Server {
 	handler := adminhttp.NewServer(
@@ -186,6 +194,7 @@ func newHTTPServer(
 		questions,
 		rounds,
 		moderation,
+		notifications,
 		tokens,
 		cfg.CookieSecure,
 		cfg.CORSOrigins(),

@@ -21,17 +21,18 @@ import (
 const refreshCookie = "quizelive_refresh"
 
 type Server struct {
-	auth         *usecase.Auth
-	users        *usecase.Users
-	quizzes      *usecase.Quizzes
-	questions    *usecase.Questions
-	rounds       *usecase.Rounds
-	moderation   *usecase.Moderation
-	tokens       domainauth.TokenIssuer
-	cookieSecure bool
-	corsOrigins  []string
-	mediaDir     string
-	serveMedia   bool
+	auth          *usecase.Auth
+	users         *usecase.Users
+	quizzes       *usecase.Quizzes
+	questions     *usecase.Questions
+	rounds        *usecase.Rounds
+	moderation    *usecase.Moderation
+	notifications *usecase.Notifications
+	tokens        domainauth.TokenIssuer
+	cookieSecure  bool
+	corsOrigins   []string
+	mediaDir      string
+	serveMedia    bool
 }
 
 func NewServer(
@@ -41,6 +42,7 @@ func NewServer(
 	questions *usecase.Questions,
 	rounds *usecase.Rounds,
 	moderation *usecase.Moderation,
+	notifications *usecase.Notifications,
 	tokens domainauth.TokenIssuer,
 	cookieSecure bool,
 	corsOrigins []string,
@@ -48,17 +50,18 @@ func NewServer(
 	serveMedia bool,
 ) *Server {
 	return &Server{
-		auth:         auth,
-		users:        users,
-		quizzes:      quizzes,
-		questions:    questions,
-		rounds:       rounds,
-		moderation:   moderation,
-		tokens:       tokens,
-		cookieSecure: cookieSecure,
-		corsOrigins:  corsOrigins,
-		mediaDir:     mediaDir,
-		serveMedia:   serveMedia,
+		auth:          auth,
+		users:         users,
+		quizzes:       quizzes,
+		questions:     questions,
+		rounds:        rounds,
+		moderation:    moderation,
+		notifications: notifications,
+		tokens:        tokens,
+		cookieSecure:  cookieSecure,
+		corsOrigins:   corsOrigins,
+		mediaDir:      mediaDir,
+		serveMedia:    serveMedia,
 	}
 }
 

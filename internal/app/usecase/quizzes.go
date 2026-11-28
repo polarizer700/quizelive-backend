@@ -227,6 +227,30 @@ func (q *Quizzes) Update(ctx context.Context, id uuid.UUID, patch QuizUpdate) (e
 		return entity.Quiz{}, err
 	}
 
+	// Публикация с открытыми флагами модерации запрещена. Сканируем сначала:
+	// в этом же запросе текст могли как испортить, так и починить.
+	if patch.Status != nil && *patch.Status == entity.QuizStatusPublished && q.scanner != nil {
+		if err := q.scanner.ScanQuiz(ctx, updated.ID); err != nil {
+			slog.Error("moderation rescan before publish failed", "category", "moderation", "quiz_id", updated.ID, "error", err)
+		}
+
+		open, err := q.scanner.OpenFlags(ctx, updated.ID)
+		if err != nil {
+			return entity.Quiz{}, err
+		}
+
+		if open > 0 {
+			updated.Status = entity.QuizStatusDraft
+			if _, err := q.quizzes.Update(ctx, updated); err != nil {
+				return entity.Quiz{}, err
+			}
+
+			return entity.Quiz{}, &domain.ConflictError{Message: "Публикация заблокирована модерацией: в игре найдены стоп-слова. Исправьте текст или дождитесь проверки администратором."}
+		}
+
+		return updated, nil
+	}
+
 	q.rescanQuietly(ctx, updated.ID)
 
 	return updated, nil

@@ -2,7 +2,9 @@ package usecase
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -16,15 +18,18 @@ import (
 // Внедряется в Quizzes/Questions опционально: nil значит «модерация не подключена».
 type QuizScanner interface {
 	ScanQuiz(ctx context.Context, quizID uuid.UUID) error
+	// OpenFlags — сколько открытых флагов модерации висит на игре.
+	OpenFlags(ctx context.Context, quizID uuid.UUID) (int, error)
 }
 
 type Moderation struct {
-	stopWords repository.StopWordRepository
-	flags     repository.ModerationRepository
+	stopWords     repository.StopWordRepository
+	flags         repository.ModerationRepository
+	notifications repository.NotificationRepository
 }
 
-func NewModeration(stopWords repository.StopWordRepository, flags repository.ModerationRepository) *Moderation {
-	return &Moderation{stopWords: stopWords, flags: flags}
+func NewModeration(stopWords repository.StopWordRepository, flags repository.ModerationRepository, notifications repository.NotificationRepository) *Moderation {
+	return &Moderation{stopWords: stopWords, flags: flags, notifications: notifications}
 }
 
 func (m *Moderation) CreateStopWord(ctx context.Context, raw string) (entity.StopWord, error) {
@@ -152,6 +157,16 @@ func (m *Moderation) ScanQuiz(ctx context.Context, quizID uuid.UUID) error {
 	return err
 }
 
+// OpenFlags — число открытых флагов на игре; больше нуля — публиковать нельзя.
+func (m *Moderation) OpenFlags(ctx context.Context, quizID uuid.UUID) (int, error) {
+	total, err := m.flags.CountOpenFlagsForQuiz(ctx, quizID)
+	if err != nil {
+		return 0, err
+	}
+
+	return int(total), nil // #nosec G115 -- счётчик таблицы, в int влезает
+}
+
 func (m *Moderation) scanAll(ctx context.Context) (repository.ModerationScanResult, error) {
 	texts, err := m.flags.ListTexts(ctx)
 	if err != nil {
@@ -177,6 +192,11 @@ func (m *Moderation) scan(ctx context.Context, texts []repository.ModerationText
 		field      entity.ModerationField
 	}
 
+	wordByID := make(map[uuid.UUID]string, len(words))
+	for _, word := range words {
+		wordByID[word.ID] = word.Word
+	}
+
 	matched := make(map[flagKey]string)
 	for _, text := range texts {
 		normalized := entity.NormalizeModerationText(text.Text)
@@ -199,6 +219,7 @@ func (m *Moderation) scan(ctx context.Context, texts []repository.ModerationText
 	}
 
 	created := 0
+	createdByQuiz := make(map[uuid.UUID][]string)
 	for key, rawText := range matched {
 		var questionID *uuid.UUID
 		if key.questionID != uuid.Nil {
@@ -218,7 +239,26 @@ func (m *Moderation) scan(ctx context.Context, texts []repository.ModerationText
 		}
 		if inserted {
 			created++
+			createdByQuiz[key.quizID] = append(createdByQuiz[key.quizID], fmt.Sprintf("«%s» — %s", wordByID[key.stopWordID], key.field.Label()))
 		}
+	}
+
+	// Владелец игры узнаёт о новых совпадениях сразу, а не от админа.
+	// Опубликованные игры со свежими флагами снимаем с публикации —
+	// публичный доступ к запрещённому контенту недопустим.
+	// Уведомление/блокировка не должны ломать скан — только лог.
+	quizIDs := make([]uuid.UUID, 0, len(createdByQuiz))
+	for quizID := range createdByQuiz {
+		quizIDs = append(quizIDs, quizID)
+	}
+
+	unpublished, err := m.flags.UnpublishQuizzes(ctx, quizIDs)
+	if err != nil {
+		slog.Error("moderation unpublish flagged quizzes failed", "category", "moderation", "error", err)
+	}
+
+	if err := m.notifyOwners(ctx, createdByQuiz, unpublished); err != nil {
+		slog.Error("moderation notify owners failed", "category", "moderation", "error", err)
 	}
 
 	open, err := m.flags.ListOpenFlags(ctx, quizID)
@@ -255,8 +295,65 @@ func (m *Moderation) scan(ctx context.Context, texts []repository.ModerationText
 	}, nil
 }
 
-func requireAdmin(ctx context.Context) (identity.Identity, error) {
-	actor, err := identity.Require(ctx)
+// notifyOwners шлёт владельцам игр по одному уведомлению со списком новых
+// совпадений за этот прогон. Флаги дедуплицируются уникальным индексом,
+// поэтому повторные сканы не спамят. Игры из unpublished сняты с публикации
+// этим же прогоном — об этом честно пишем в тексте.
+func (m *Moderation) notifyOwners(ctx context.Context, createdByQuiz map[uuid.UUID][]string, unpublished []uuid.UUID) error {
+	if len(createdByQuiz) == 0 {
+		return nil
+	}
+
+	quizIDs := make([]uuid.UUID, 0, len(createdByQuiz))
+	for quizID := range createdByQuiz {
+		quizIDs = append(quizIDs, quizID)
+	}
+
+	wasPublished := make(map[uuid.UUID]bool, len(unpublished))
+	for _, quizID := range unpublished {
+		wasPublished[quizID] = true
+	}
+
+	owners, err := m.flags.ListQuizOwners(ctx, quizIDs)
+	if err != nil {
+		return err
+	}
+
+	for _, owner := range owners {
+		details := createdByQuiz[owner.QuizID]
+		shown := details
+		if len(shown) > 5 {
+			shown = shown[:5]
+		}
+
+		body := "Модерация нашла: " + strings.Join(shown, "; ")
+		if len(details) > len(shown) {
+			body += fmt.Sprintf(" и ещё %d", len(details)-len(shown))
+		}
+
+		title := fmt.Sprintf("Стоп-слова в игре «%s»", owner.Title)
+		if wasPublished[owner.QuizID] {
+			title = fmt.Sprintf("Игра «%s» снята с публикации", owner.Title)
+			body += " Игра снята с публикации — исправьте текст и опубликуйте снова после проверки администратором."
+		} else {
+			body += " Публикация заблокирована, пока совпадения не устранены или не проверены администратором."
+		}
+
+		if _, err := m.notifications.Create(ctx, entity.Notification{
+			UserID: owner.OwnerID,
+			Type:   entity.NotificationModerationFlag,
+			Title:  title,
+			Body:   body,
+			Link:   "/quizzes/" + owner.QuizID.String(),
+		}); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func requireAdmin(ctx context.Context) (identity.Identity, error) {	actor, err := identity.Require(ctx)
 	if err != nil {
 		return identity.Identity{}, err
 	}

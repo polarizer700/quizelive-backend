@@ -38,6 +38,20 @@ func (q *Queries) CountOpenModerationFlags(ctx context.Context) (int64, error) {
 	return total, err
 }
 
+const countOpenModerationFlagsByQuiz = `-- name: CountOpenModerationFlagsByQuiz :one
+SELECT count(*)::bigint AS total
+FROM moderation_flags
+WHERE quiz_id = $1 AND status = 'open'
+`
+
+// Открытые флаги конкретной игры — проверка перед публикацией.
+func (q *Queries) CountOpenModerationFlagsByQuiz(ctx context.Context, quizID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countOpenModerationFlagsByQuiz, quizID)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const countStopWords = `-- name: CountStopWords :one
 SELECT count(*)::bigint AS total
 FROM stop_words
@@ -394,6 +408,45 @@ func (q *Queries) ListOpenModerationFlags(ctx context.Context, quizID pgtype.UUI
 	return items, nil
 }
 
+const listQuizOwners = `-- name: ListQuizOwners :many
+SELECT id, title, owner_id, status
+FROM quizzes
+WHERE id = ANY($1::uuid[])
+`
+
+type ListQuizOwnersRow struct {
+	ID      uuid.UUID
+	Title   string
+	OwnerID uuid.UUID
+	Status  string
+}
+
+// Владельцы игр для уведомлений о новых флагах модерации.
+func (q *Queries) ListQuizOwners(ctx context.Context, ids []uuid.UUID) ([]ListQuizOwnersRow, error) {
+	rows, err := q.db.Query(ctx, listQuizOwners, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListQuizOwnersRow
+	for rows.Next() {
+		var i ListQuizOwnersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.OwnerID,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStopWords = `-- name: ListStopWords :many
 SELECT id, word, created_by, created_at
 FROM stop_words
@@ -464,4 +517,33 @@ func (q *Queries) ResolveModerationFlag(ctx context.Context, arg ResolveModerati
 		&i.ResolvedBy,
 	)
 	return i, err
+}
+
+const unpublishQuizzes = `-- name: UnpublishQuizzes :many
+UPDATE quizzes
+SET status = 'draft', updated_at = now()
+WHERE id = ANY($1::uuid[]) AND status = 'published'
+RETURNING id
+`
+
+// Блокировка: опубликованные игры со свежими флагами снимаем с публикации.
+// Возвращает только те, что реально были опубликованы.
+func (q *Queries) UnpublishQuizzes(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, unpublishQuizzes, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

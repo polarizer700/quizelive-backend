@@ -377,6 +377,12 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: Публикация заблокирована — на игре есть открытые флаги модерации
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
     delete:
       operationId: deleteQuiz
       responses:
@@ -765,6 +771,42 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/v1/notifications:
+    get:
+      operationId: listNotifications
+      description: Уведомления текущего пользователя, новые сверху
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Список уведомлений и счётчик непрочитанных
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      description: Пометить все уведомления текущего пользователя прочитанными
+      responses:
+        "204":
+          description: Все уведомления прочитаны
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/notifications/{notificationId}/read:
+    parameters:
+      - $ref: "#/components/parameters/NotificationId"
+    post:
+      operationId: markNotificationRead
+      description: Пометить одно уведомление прочитанным
+      responses:
+        "204":
+          description: Уведомление прочитано
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 components:
   securitySchemes:
     bearerAuth:
@@ -817,6 +859,13 @@ components:
         format: uuid
     StopWordId:
       name: stopWordId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    NotificationId:
+      name: notificationId
       in: path
       required: true
       schema:
@@ -1374,5 +1423,46 @@ components:
         flags_open:
           type: integer
           description: Всего открытых флагов после прогона
+    NotificationType:
+      type: string
+      enum: [moderation_flag]
+      description: moderation_flag — модерация нашла стоп-слово в контенте пользователя
+    Notification:
+      type: object
+      required: [id, type, title, body, link, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: "#/components/schemas/NotificationType"
+        title:
+          type: string
+        body:
+          type: string
+        link:
+          type: string
+          description: Внутренний маршрут админки, куда ведёт уведомление (может быть пустым)
+        read_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    NotificationList:
+      type: object
+      required: [items, total, unread]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notification"
+        total:
+          type: integer
+          format: int64
+        unread:
+          type: integer
+          format: int64
+          description: Сколько непрочитанных — для бейджа на колокольчике
 security:
   - bearerAuth: []

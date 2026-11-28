@@ -188,6 +188,7 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 	moderation := usecase.NewModeration(
 		repository.NewStopWordRepository(pool),
 		repository.NewModerationRepository(pool),
+		repository.NewNotificationRepository(pool),
 	)
 
 	return adminhttp.NewServer(
@@ -220,6 +221,7 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 			moderation,
 		),
 		moderation,
+		usecase.NewNotifications(repository.NewNotificationRepository(pool)),
 		tokens,
 		false,
 		[]string{"http://localhost"},

@@ -33,6 +33,28 @@ func (f ModerationField) Valid() bool {
 	}
 }
 
+// Label — подпись поля по-русски для уведомлений владельцу контента.
+func (f ModerationField) Label() string {
+	switch f {
+	case FieldQuizTitle:
+		return "название игры"
+	case FieldQuizDescription:
+		return "описание игры"
+	case FieldQuestionText:
+		return "текст вопроса"
+	case FieldQuestionCategory:
+		return "категория вопроса"
+	case FieldRoundTitle:
+		return "название раунда"
+	case FieldOptionText:
+		return "вариант ответа"
+	case FieldTextAnswer:
+		return "текстовый ответ"
+	default:
+		return string(f)
+	}
+}
+
 // ModerationFlagStatus — состояние разбора совпадения.
 type ModerationFlagStatus string
 
