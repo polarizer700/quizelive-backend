@@ -530,6 +530,241 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/quizzes/{quizId}/rounds:
+    parameters:
+      - $ref: "#/components/parameters/QuizId"
+    get:
+      operationId: listRounds
+      responses:
+        "200":
+          description: Раунды игры
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Round"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createRound
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoundInput"
+      responses:
+        "201":
+          description: Раунд создан
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Round"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/quizzes/{quizId}/rounds/reorder:
+    post:
+      operationId: reorderRounds
+      parameters:
+        - $ref: "#/components/parameters/QuizId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderRoundsRequest"
+      responses:
+        "200":
+          description: Новый порядок
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Round"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/quizzes/{quizId}/rounds/{roundId}:
+    parameters:
+      - $ref: "#/components/parameters/QuizId"
+      - $ref: "#/components/parameters/RoundId"
+    patch:
+      operationId: updateRound
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoundInput"
+      responses:
+        "200":
+          description: Раунд обновлён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Round"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteRound
+      responses:
+        "204":
+          description: Раунд удалён вместе с его вопросами
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/moderation/stop-words:
+    get:
+      operationId: listStopWords
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: q
+          in: query
+          description: Поиск по слову
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Словарь стоп-слов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopWordList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createStopWord
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStopWordRequest"
+      responses:
+        "201":
+          description: Слово добавлено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StopWord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/moderation/stop-words/{stopWordId}:
+    parameters:
+      - $ref: "#/components/parameters/StopWordId"
+    delete:
+      operationId: deleteStopWord
+      responses:
+        "204":
+          description: Слово удалено (связанные флаги удаляются каскадом)
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/moderation/flags:
+    get:
+      operationId: listModerationFlags
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: status
+          in: query
+          description: Фильтр по статусам (несколько значений через запятую — ИЛИ)
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/ModerationFlagStatus"
+      responses:
+        "200":
+          description: Найденные совпадения стоп-слов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationFlagList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/moderation/flags/{flagId}:
+    parameters:
+      - $ref: "#/components/parameters/FlagId"
+    patch:
+      operationId: resolveModerationFlag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateModerationFlagRequest"
+      responses:
+        "200":
+          description: Статус флага обновлён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationFlag"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/moderation/scan:
+    post:
+      operationId: runModerationScan
+      description: Ручной полный прогон сканера по всем играм (помимо ночного расписания)
+      responses:
+        "200":
+          description: Сканирование завершено
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationScanResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 components:
   securitySchemes:
     bearerAuth:
@@ -568,6 +803,27 @@ components:
         format: uuid
     QuestionId:
       name: questionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RoundId:
+      name: roundId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    StopWordId:
+      name: stopWordId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FlagId:
+      name: flagId
       in: path
       required: true
       schema:
@@ -646,6 +902,50 @@ components:
     QuestionType:
       type: string
       enum: [single, multiple, text]
+    RoundMechanic:
+      type: string
+      enum: [standard, matching, blitz, board_column]
+      description: |
+        Механика раунда: standard — вопросы по очереди, matching — вопрос на сопоставление,
+        blitz — быстрый раунд, board_column — колонка доски в своей игре.
+    Round:
+      type: object
+      required: [id, quiz_id, title, position, mechanic, questions_count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        quiz_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        position:
+          type: integer
+        mechanic:
+          $ref: "#/components/schemas/RoundMechanic"
+        questions_count:
+          type: integer
+          format: int64
+    RoundInput:
+      type: object
+      required: [title, mechanic]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        mechanic:
+          $ref: "#/components/schemas/RoundMechanic"
+    ReorderRoundsRequest:
+      type: object
+      required: [round_ids]
+      properties:
+        round_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
     User:
       type: object
       required: [id, email, role, created_at]
@@ -901,7 +1201,7 @@ components:
           type: boolean
     QuestionInput:
       type: object
-      required: [type, text, time_limit_sec, points]
+      required: [type, text, time_limit_sec, points, round_id]
       properties:
         type:
           $ref: "#/components/schemas/QuestionType"
@@ -911,10 +1211,10 @@ components:
           type: integer
         points:
           type: integer
-        category:
+        round_id:
           type: string
-          maxLength: 100
-          description: Необязательная категория (раунд) вопроса
+          format: uuid
+          description: Раунд, которому принадлежит вопрос. При обновлении игнорируется
         options:
           type: array
           items:
@@ -925,7 +1225,7 @@ components:
             type: string
     Question:
       type: object
-      required: [id, quiz_id, position, type, text, time_limit_sec, points, category, options, text_answers]
+      required: [id, quiz_id, round_id, round_title, position, type, text, time_limit_sec, points, options, text_answers]
       properties:
         id:
           type: string
@@ -933,6 +1233,12 @@ components:
         quiz_id:
           type: string
           format: uuid
+        round_id:
+          type: string
+          format: uuid
+        round_title:
+          type: string
+          description: Название раунда, денормализовано для отображения
         position:
           type: integer
         type:
@@ -943,8 +1249,6 @@ components:
           type: integer
         points:
           type: integer
-        category:
-          type: string
         image_url:
           type: string
         options:
@@ -957,12 +1261,118 @@ components:
             type: string
     ReorderQuestionsRequest:
       type: object
-      required: [question_ids]
+      required: [round_id, question_ids]
       properties:
+        round_id:
+          type: string
+          format: uuid
+          description: Раунд, внутри которого меняется порядок
         question_ids:
           type: array
           items:
             type: string
             format: uuid
+    StopWord:
+      type: object
+      required: [id, word, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        word:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    StopWordList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StopWord"
+        total:
+          type: integer
+          format: int64
+    CreateStopWordRequest:
+      type: object
+      required: [word]
+      properties:
+        word:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Слово или фраза; регистр и ё/е не важны
+    ModerationField:
+      type: string
+      enum: [quiz_title, quiz_description, question_text, question_category, round_title, option_text, text_answer]
+      description: |
+        Какое поле поймало стоп-слово:
+        название/описание игры, текст вопроса, название раунда, вариант ответа, текстовый ответ.
+    ModerationFlagStatus:
+      type: string
+      enum: [open, reviewed, dismissed]
+      description: open — ждёт разбора, reviewed — проверено, dismissed — ложное срабатывание.
+    ModerationFlag:
+      type: object
+      required: [id, stop_word, quiz_id, quiz_title, field, excerpt, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        stop_word:
+          type: string
+        quiz_id:
+          type: string
+          format: uuid
+        quiz_title:
+          type: string
+        question_id:
+          type: string
+          format: uuid
+        field:
+          $ref: "#/components/schemas/ModerationField"
+        excerpt:
+          type: string
+          description: Фрагмент текста, в котором найдено слово
+        status:
+          $ref: "#/components/schemas/ModerationFlagStatus"
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+    ModerationFlagList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModerationFlag"
+        total:
+          type: integer
+          format: int64
+    UpdateModerationFlagRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/ModerationFlagStatus"
+    ModerationScanResult:
+      type: object
+      required: [texts_scanned, flags_new, flags_open]
+      properties:
+        texts_scanned:
+          type: integer
+          description: Сколько текстовых полей проверено
+        flags_new:
+          type: integer
+          description: Сколько новых флагов создано этим прогоном
+        flags_open:
+          type: integer
+          description: Всего открытых флагов после прогона
 security:
   - bearerAuth: []

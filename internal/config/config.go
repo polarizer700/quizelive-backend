@@ -31,6 +31,9 @@ type Config struct {
 	MediaPublicURL string        `env:"MEDIA_PUBLIC_URL" envDefault:"http://127.0.0.1:8086/media"`
 	TelegramToken  string        `env:"TELEGRAM_BOT_TOKEN"`
 	TelegramChatID string        `env:"TELEGRAM_CHAT_ID"`
+	// Ночной прогон модерации: час локального времени сервера (0–23).
+	ModerationScanEnabled bool `env:"MODERATION_SCAN_ENABLED" envDefault:"true"`
+	ModerationScanHour    int  `env:"MODERATION_SCAN_HOUR" envDefault:"3"`
 }
 
 func (c Config) CORSOrigins() []string {
@@ -63,6 +66,10 @@ func Load() (*Config, error) {
 
 	if cfg.AccessTTL <= 0 || cfg.RefreshTTL <= 0 || cfg.HostTTL <= 0 || cfg.VerifyTTL <= 0 {
 		return nil, fmt.Errorf("token ttl must be positive")
+	}
+
+	if cfg.ModerationScanHour < 0 || cfg.ModerationScanHour > 23 {
+		return nil, fmt.Errorf("MODERATION_SCAN_HOUR must be between 0 and 23")
 	}
 
 	return cfg, nil

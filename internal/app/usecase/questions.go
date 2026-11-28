@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"io"
+	"log/slog"
 	"path"
 	"strings"
 
@@ -20,11 +21,25 @@ const maxQuestionImageBytes = 5 << 20
 type Questions struct {
 	quizzes   repository.QuizRepository
 	questions repository.QuestionRepository
+	rounds    repository.RoundRepository
 	media     media.Store
+	scanner   QuizScanner
 }
 
-func NewQuestions(quizzes repository.QuizRepository, questions repository.QuestionRepository, store media.Store) *Questions {
-	return &Questions{quizzes: quizzes, questions: questions, media: store}
+func NewQuestions(quizzes repository.QuizRepository, questions repository.QuestionRepository, rounds repository.RoundRepository, store media.Store, scanner QuizScanner) *Questions {
+	return &Questions{quizzes: quizzes, questions: questions, rounds: rounds, media: store, scanner: scanner}
+}
+
+// rescanQuietly перепроверяет игру на стоп-слова после правки вопроса.
+// Ошибка модерации не должна ломать сохранение — только лог.
+func (s *Questions) rescanQuietly(ctx context.Context, quizID uuid.UUID) {
+	if s.scanner == nil {
+		return
+	}
+
+	if err := s.scanner.ScanQuiz(ctx, quizID); err != nil {
+		slog.Error("moderation rescan failed", "category", "moderation", "quiz_id", quizID, "error", err)
+	}
 }
 
 func (s *Questions) List(ctx context.Context, quizID uuid.UUID) ([]entity.Question, error) {
@@ -40,8 +55,7 @@ func (s *Questions) List(ctx context.Context, quizID uuid.UUID) ([]entity.Questi
 	return s.withURLs(rows), nil
 }
 
-// Categories отдаёт уникальные категории вопросов — для подсказок в форме,
-// чтобы редакторы не плодили дубли с опечатками.
+// Categories отдаёт уникальные названия раундов — для фильтров каталога.
 func (s *Questions) Categories(ctx context.Context, search string, limit int) ([]string, error) {
 	if _, err := identity.Require(ctx); err != nil {
 		return nil, err
@@ -51,7 +65,7 @@ func (s *Questions) Categories(ctx context.Context, search string, limit int) ([
 		limit = 50
 	}
 
-	return s.questions.ListCategories(ctx, search, int32(limit)) // #nosec G115 -- диапазон проверен выше
+	return s.rounds.ListTitles(ctx, search, int32(limit)) // #nosec G115 -- диапазон проверен выше
 }
 
 func (s *Questions) Get(ctx context.Context, quizID, questionID uuid.UUID) (entity.Question, error) {
@@ -72,17 +86,27 @@ func (s *Questions) Create(ctx context.Context, quizID uuid.UUID, input entity.Q
 		return entity.Question{}, err
 	}
 
+	round, err := s.rounds.Get(ctx, quizID, input.RoundID)
+	if err != nil {
+		return entity.Question{}, err
+	}
+
 	prepared, err := entity.PrepareQuestion(input)
 	if err != nil {
 		return entity.Question{}, err
 	}
 
 	prepared.QuizID = quizID
+	prepared.RoundID = round.ID
 
 	question, err := s.questions.Create(ctx, prepared)
 	if err != nil {
 		return entity.Question{}, err
 	}
+
+	question.RoundTitle = round.Title
+
+	s.rescanQuietly(ctx, quizID)
 
 	return s.withURL(question), nil
 }
@@ -104,6 +128,8 @@ func (s *Questions) Update(ctx context.Context, quizID, questionID uuid.UUID, in
 
 	prepared.ID = current.ID
 	prepared.QuizID = current.QuizID
+	prepared.RoundID = current.RoundID
+	prepared.RoundTitle = current.RoundTitle
 	prepared.Position = current.Position
 	prepared.ImageKey = current.ImageKey
 	prepared.ImageContentType = current.ImageContentType
@@ -114,6 +140,8 @@ func (s *Questions) Update(ctx context.Context, quizID, questionID uuid.UUID, in
 	if err != nil {
 		return entity.Question{}, err
 	}
+
+	s.rescanQuietly(ctx, quizID)
 
 	return s.withURL(question), nil
 }
@@ -234,7 +262,7 @@ func ImageContentType(filename string) string {
 	}
 }
 
-func (s *Questions) Reorder(ctx context.Context, quizID uuid.UUID, ids []uuid.UUID) ([]entity.Question, error) {
+func (s *Questions) Reorder(ctx context.Context, quizID, roundID uuid.UUID, ids []uuid.UUID) ([]entity.Question, error) {
 	if _, _, err := s.ensureEdit(ctx, quizID); err != nil {
 		return nil, err
 	}
@@ -244,29 +272,36 @@ func (s *Questions) Reorder(ctx context.Context, quizID uuid.UUID, ids []uuid.UU
 		return nil, err
 	}
 
-	if len(ids) != len(current) || len(ids) == 0 && len(current) != 0 {
-		return nil, domain.FieldErrorf("question_ids", "invalid", "question_ids must contain every question exactly once")
+	inRound := make([]entity.Question, 0, len(current))
+	for _, question := range current {
+		if question.RoundID == roundID {
+			inRound = append(inRound, question)
+		}
 	}
 
-	existing := make(map[uuid.UUID]struct{}, len(current))
-	for _, question := range current {
+	if len(ids) != len(inRound) || len(ids) == 0 && len(inRound) != 0 {
+		return nil, domain.FieldErrorf("question_ids", "invalid", "question_ids must contain every question of the round exactly once")
+	}
+
+	existing := make(map[uuid.UUID]struct{}, len(inRound))
+	for _, question := range inRound {
 		existing[question.ID] = struct{}{}
 	}
 
 	seen := make(map[uuid.UUID]struct{}, len(ids))
 	for _, id := range ids {
 		if _, ok := existing[id]; !ok {
-			return nil, domain.FieldErrorf("question_ids", "invalid", "question_ids must contain every question exactly once")
+			return nil, domain.FieldErrorf("question_ids", "invalid", "question_ids must contain every question of the round exactly once")
 		}
 
 		if _, ok := seen[id]; ok {
-			return nil, domain.FieldErrorf("question_ids", "invalid", "question_ids must contain every question exactly once")
+			return nil, domain.FieldErrorf("question_ids", "invalid", "question_ids must contain every question of the round exactly once")
 		}
 
 		seen[id] = struct{}{}
 	}
 
-	if err = s.questions.Reorder(ctx, quizID, ids); err != nil {
+	if err = s.questions.Reorder(ctx, quizID, roundID, ids); err != nil {
 		return nil, err
 	}
 

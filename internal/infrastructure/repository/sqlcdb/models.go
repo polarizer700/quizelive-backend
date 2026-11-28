@@ -42,6 +42,19 @@ type GameSession struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type ModerationFlag struct {
+	ID         uuid.UUID
+	StopWordID uuid.UUID
+	QuizID     uuid.UUID
+	QuestionID pgtype.UUID
+	Field      string
+	Excerpt    string
+	Status     string
+	CreatedAt  pgtype.Timestamptz
+	ResolvedAt pgtype.Timestamptz
+	ResolvedBy pgtype.UUID
+}
+
 type PasswordReset struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
@@ -61,7 +74,7 @@ type Question struct {
 	ImageKey         *string
 	ImageContentType *string
 	ImageSizeBytes   *int64
-	Category         string
+	RoundID          uuid.UUID
 }
 
 type Quiz struct {
@@ -82,6 +95,22 @@ type RefreshToken struct {
 	TokenHash []byte
 	ExpiresAt pgtype.Timestamptz
 	RevokedAt pgtype.Timestamptz
+}
+
+type Round struct {
+	ID       uuid.UUID
+	QuizID   uuid.UUID
+	Title    string
+	Position int32
+	Mechanic string
+	Config   []byte
+}
+
+type StopWord struct {
+	ID        uuid.UUID
+	Word      string
+	CreatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
 }
 
 type TextAnswer struct {

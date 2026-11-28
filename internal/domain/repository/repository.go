@@ -83,6 +83,42 @@ type GameResult struct {
 	Rank     int
 }
 
+type StopWordRepository interface {
+	Create(ctx context.Context, word string, createdBy *uuid.UUID) (entity.StopWord, error)
+	Get(ctx context.Context, id uuid.UUID) (entity.StopWord, error)
+	List(ctx context.Context, search string, page Page) ([]entity.StopWord, int64, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+// ModerationText — один проверяемый текст (название игры, вопрос, вариант и т.д.).
+type ModerationText struct {
+	QuizID     uuid.UUID
+	QuestionID *uuid.UUID
+	Field      entity.ModerationField
+	Text       string
+}
+
+// ModerationScanResult — итог прогона сканера.
+type ModerationScanResult struct {
+	TextsScanned int
+	FlagsNew     int
+	FlagsOpen    int
+}
+
+type ModerationRepository interface {
+	// ListAllStopWords — полный словарь для сканера (без пагинации).
+	ListAllStopWords(ctx context.Context) ([]entity.StopWord, error)
+	ListTexts(ctx context.Context) ([]ModerationText, error)
+	ListTextsByQuiz(ctx context.Context, quizID uuid.UUID) ([]ModerationText, error)
+	// InsertFlagIfAbsent возвращает true, если флаг новый.
+	InsertFlagIfAbsent(ctx context.Context, flag entity.ModerationFlag) (bool, error)
+	ListOpenFlags(ctx context.Context, quizID *uuid.UUID) ([]entity.ModerationFlag, error)
+	DeleteFlags(ctx context.Context, ids []uuid.UUID) error
+	ListFlags(ctx context.Context, statuses []entity.ModerationFlagStatus, page Page) ([]entity.ModerationFlag, int64, error)
+	ResolveFlag(ctx context.Context, id uuid.UUID, status entity.ModerationFlagStatus, resolvedBy uuid.UUID) (entity.ModerationFlag, error)
+	CountOpenFlags(ctx context.Context) (int64, error)
+}
+
 type GameSessionRepository interface {
 	Create(ctx context.Context, quizID, hostID uuid.UUID, code string) (uuid.UUID, error)
 	Finish(ctx context.Context, sessionID uuid.UUID, finishedAt time.Time, results []GameResult) error
@@ -94,9 +130,21 @@ type QuestionRepository interface {
 	ListByQuiz(ctx context.Context, quizID uuid.UUID) ([]entity.Question, error)
 	Update(ctx context.Context, question entity.Question) (entity.Question, error)
 	Delete(ctx context.Context, quizID, questionID uuid.UUID) error
-	Reorder(ctx context.Context, quizID uuid.UUID, ids []uuid.UUID) error
+	// Reorder задаёт порядок вопросов внутри раунда.
+	Reorder(ctx context.Context, quizID, roundID uuid.UUID, ids []uuid.UUID) error
 	SetImage(ctx context.Context, quizID, questionID uuid.UUID, key, contentType string, size int64) (entity.Question, error)
 	ClearImage(ctx context.Context, quizID, questionID uuid.UUID) (entity.Question, string, error)
-	// ListCategories отдаёт уникальные категории вопросов для подсказок в форме.
-	ListCategories(ctx context.Context, search string, limit int32) ([]string, error)
+}
+
+type RoundRepository interface {
+	Create(ctx context.Context, round entity.Round) (entity.Round, error)
+	Get(ctx context.Context, quizID, roundID uuid.UUID) (entity.Round, error)
+	ListByQuiz(ctx context.Context, quizID uuid.UUID) ([]entity.Round, error)
+	Update(ctx context.Context, round entity.Round) (entity.Round, error)
+	// Delete явно удаляет вопросы раунда и сам раунд в одной транзакции —
+	// в БД каскадов нет (RESTRICT), случайное удаление невозможно.
+	Delete(ctx context.Context, quizID, roundID uuid.UUID) error
+	Reorder(ctx context.Context, quizID uuid.UUID, ids []uuid.UUID) error
+	// ListTitles отдаёт уникальные названия раундов для фильтров каталога.
+	ListTitles(ctx context.Context, search string, limit int32) ([]string, error)
 }

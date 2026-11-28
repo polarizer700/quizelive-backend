@@ -15,8 +15,8 @@ WHERE (sqlc.narg('owner_id')::uuid IS NULL OR owner_id = sqlc.narg('owner_id'))
   AND (cardinality(sqlc.arg('statuses')::text[]) = 0 OR status = ANY(sqlc.arg('statuses')::text[]))
   AND (cardinality(sqlc.arg('game_types')::text[]) = 0 OR game_type = ANY(sqlc.arg('game_types')::text[]))
   AND (cardinality(sqlc.arg('categories')::text[]) = 0 OR EXISTS (
-        SELECT 1 FROM questions qq
-        WHERE qq.quiz_id = quizzes.id AND qq.category = ANY(sqlc.arg('categories')::text[])
+        SELECT 1 FROM rounds rr
+        WHERE rr.quiz_id = quizzes.id AND rr.title = ANY(sqlc.arg('categories')::text[])
       ))
   AND (sqlc.narg('search')::text IS NULL OR title ILIKE '%' || sqlc.narg('search') || '%' OR description ILIKE '%' || sqlc.narg('search') || '%')
 ORDER BY updated_at DESC, id DESC
@@ -29,8 +29,8 @@ WHERE (sqlc.narg('owner_id')::uuid IS NULL OR owner_id = sqlc.narg('owner_id'))
   AND (cardinality(sqlc.arg('statuses')::text[]) = 0 OR status = ANY(sqlc.arg('statuses')::text[]))
   AND (cardinality(sqlc.arg('game_types')::text[]) = 0 OR game_type = ANY(sqlc.arg('game_types')::text[]))
   AND (cardinality(sqlc.arg('categories')::text[]) = 0 OR EXISTS (
-        SELECT 1 FROM questions qq
-        WHERE qq.quiz_id = quizzes.id AND qq.category = ANY(sqlc.arg('categories')::text[])
+        SELECT 1 FROM rounds rr
+        WHERE rr.quiz_id = quizzes.id AND rr.title = ANY(sqlc.arg('categories')::text[])
       ))
   AND (sqlc.narg('search')::text IS NULL OR title ILIKE '%' || sqlc.narg('search') || '%' OR description ILIKE '%' || sqlc.narg('search') || '%');
 
@@ -56,8 +56,8 @@ FROM quizzes q
 WHERE q.status = 'published'
   AND (cardinality(sqlc.arg('game_types')::text[]) = 0 OR q.game_type = ANY(sqlc.arg('game_types')::text[]))
   AND (cardinality(sqlc.arg('categories')::text[]) = 0 OR EXISTS (
-        SELECT 1 FROM questions qq
-        WHERE qq.quiz_id = q.id AND qq.category = ANY(sqlc.arg('categories')::text[])
+        SELECT 1 FROM rounds rr
+        WHERE rr.quiz_id = q.id AND rr.title = ANY(sqlc.arg('categories')::text[])
       ))
   AND (sqlc.narg('search')::text IS NULL OR q.title ILIKE '%' || sqlc.narg('search') || '%' OR q.description ILIKE '%' || sqlc.narg('search') || '%')
 ORDER BY q.created_at DESC
@@ -69,7 +69,7 @@ FROM quizzes
 WHERE status = 'published'
   AND (cardinality(sqlc.arg('game_types')::text[]) = 0 OR game_type = ANY(sqlc.arg('game_types')::text[]))
   AND (cardinality(sqlc.arg('categories')::text[]) = 0 OR EXISTS (
-        SELECT 1 FROM questions qq
-        WHERE qq.quiz_id = quizzes.id AND qq.category = ANY(sqlc.arg('categories')::text[])
+        SELECT 1 FROM rounds rr
+        WHERE rr.quiz_id = quizzes.id AND rr.title = ANY(sqlc.arg('categories')::text[])
       ))
   AND (sqlc.narg('search')::text IS NULL OR title ILIKE '%' || sqlc.narg('search') || '%' OR description ILIKE '%' || sqlc.narg('search') || '%');

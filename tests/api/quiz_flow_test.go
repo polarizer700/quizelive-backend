@@ -97,11 +97,23 @@ func TestPublishedQuizHostToken(t *testing.T) {
 		t.Fatalf("create quiz status %d id %q", status, quiz.ID)
 	}
 
+	var round struct {
+		ID string `json:"id"`
+	}
+	status = doJSON(t, client, http.MethodPost, httpServer.URL+"/api/v1/quizzes/"+quiz.ID+"/rounds", login.AccessToken, map[string]string{
+		"title":    "Раунд 1",
+		"mechanic": "standard",
+	}, &round)
+	if status != http.StatusCreated || round.ID == "" {
+		t.Fatalf("create round status %d id %q", status, round.ID)
+	}
+
 	status = doJSON(t, client, http.MethodPost, httpServer.URL+"/api/v1/quizzes/"+quiz.ID+"/questions", login.AccessToken, map[string]any{
 		"type":           "single",
 		"text":           "Столица",
 		"time_limit_sec": 20,
 		"points":         1000,
+		"round_id":       round.ID,
 		"options": []map[string]any{
 			{"text": "Берлин", "is_correct": true},
 			{"text": "Рим", "is_correct": true},
@@ -116,6 +128,7 @@ func TestPublishedQuizHostToken(t *testing.T) {
 		"text":           "Столица",
 		"time_limit_sec": 20,
 		"points":         1000,
+		"round_id":       round.ID,
 		"options": []map[string]any{
 			{"text": "Берлин", "is_correct": false},
 			{"text": "Париж", "is_correct": true},
@@ -172,6 +185,11 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 		t.Fatal(err)
 	}
 
+	moderation := usecase.NewModeration(
+		repository.NewStopWordRepository(pool),
+		repository.NewModerationRepository(pool),
+	)
+
 	return adminhttp.NewServer(
 		usecase.NewAuth(
 			repository.NewUserRepository(pool),
@@ -186,12 +204,22 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 			"http://localhost:5173",
 		),
 		users,
-		usecase.NewQuizzes(repository.NewQuizRepository(pool), tokens),
+		usecase.NewQuizzes(repository.NewQuizRepository(pool), tokens, moderation),
 		usecase.NewQuestions(
 			repository.NewQuizRepository(pool),
 			repository.NewQuestionRepository(pool),
+			repository.NewRoundRepository(pool),
 			mustDiskStore(t),
+			moderation,
 		),
+		usecase.NewRounds(
+			repository.NewQuizRepository(pool),
+			repository.NewRoundRepository(pool),
+			repository.NewQuestionRepository(pool),
+			mustDiskStore(t),
+			moderation,
+		),
+		moderation,
 		tokens,
 		false,
 		[]string{"http://localhost"},

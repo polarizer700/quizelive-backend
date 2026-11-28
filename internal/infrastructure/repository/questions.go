@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -22,20 +21,6 @@ func NewQuestionRepository(pool *pgxpool.Pool) *QuestionRepository {
 	return &QuestionRepository{pool: pool, q: sqlcdb.New(pool)}
 }
 
-func (r *QuestionRepository) ListCategories(ctx context.Context, search string, limit int32) ([]string, error) {
-	params := sqlcdb.ListQuestionCategoriesParams{RowLimit: limit}
-	if search = strings.TrimSpace(search); search != "" {
-		params.Search = &search
-	}
-
-	categories, err := r.q.ListQuestionCategories(ctx, params)
-	if err != nil {
-		return nil, mapDB(err)
-	}
-
-	return categories, nil
-}
-
 func (r *QuestionRepository) Create(ctx context.Context, question entity.Question) (entity.Question, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -46,19 +31,19 @@ func (r *QuestionRepository) Create(ctx context.Context, question entity.Questio
 
 	q := r.q.WithTx(tx)
 
-	position, err := q.NextQuestionPosition(ctx, question.QuizID)
+	position, err := q.NextQuestionPosition(ctx, question.RoundID)
 	if err != nil {
 		return entity.Question{}, mapDB(err)
 	}
 
 	row, err := q.CreateQuestion(ctx, sqlcdb.CreateQuestionParams{
 		QuizID:       question.QuizID,
+		RoundID:      question.RoundID,
 		Position:     position,
 		Type:         string(question.Type),
 		Text:         question.Text,
 		TimeLimitSec: int32(question.TimeLimitSec), // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 5..300
 		Points:       int32(question.Points),       // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 1..10000
-		Category:     question.Category,
 	})
 	if err != nil {
 		return entity.Question{}, mapDB(err)
@@ -73,7 +58,7 @@ func (r *QuestionRepository) Create(ctx context.Context, question entity.Questio
 		return entity.Question{}, err
 	}
 
-	return assemble(row.ID, row.QuizID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, row.Category, options, question.TextAnswers), nil
+	return assemble(row.ID, row.QuizID, row.RoundID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, "", options, question.TextAnswers), nil
 }
 
 func (r *QuestionRepository) Get(ctx context.Context, quizID, questionID uuid.UUID) (entity.Question, error) {
@@ -129,7 +114,7 @@ func (r *QuestionRepository) ListByQuiz(ctx context.Context, quizID uuid.UUID) (
 
 	out := make([]entity.Question, 0, len(rows))
 	for _, row := range rows {
-		question := assemble(row.ID, row.QuizID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, row.Category, optionsByQuestion[row.ID], answersByQuestion[row.ID])
+		question := assemble(row.ID, row.QuizID, row.RoundID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, row.RoundTitle, optionsByQuestion[row.ID], answersByQuestion[row.ID])
 		if image, ok := images[row.ID]; ok {
 			question.ImageKey = image.Key
 			question.ImageContentType = image.ContentType
@@ -248,7 +233,6 @@ func (r *QuestionRepository) Update(ctx context.Context, question entity.Questio
 		Text:         question.Text,
 		TimeLimitSec: int32(question.TimeLimitSec), // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 5..300
 		Points:       int32(question.Points),       // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 1..10000
-		Category:     question.Category,
 	})
 	if err != nil {
 		return entity.Question{}, mapDB(err)
@@ -263,7 +247,7 @@ func (r *QuestionRepository) Update(ctx context.Context, question entity.Questio
 		return entity.Question{}, err
 	}
 
-	return assemble(row.ID, row.QuizID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, row.Category, options, question.TextAnswers), nil
+	return assemble(row.ID, row.QuizID, row.RoundID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, question.RoundTitle, options, question.TextAnswers), nil
 }
 
 func (r *QuestionRepository) Delete(ctx context.Context, quizID, questionID uuid.UUID) error {
@@ -281,9 +265,11 @@ func (r *QuestionRepository) Delete(ctx context.Context, quizID, questionID uuid
 		return mapDB(err)
 	}
 
+	var roundID uuid.UUID
 	found := false
 	for _, question := range current {
 		if question.ID == questionID {
+			roundID = question.RoundID
 			found = true
 			break
 		}
@@ -297,18 +283,19 @@ func (r *QuestionRepository) Delete(ctx context.Context, quizID, questionID uuid
 		return mapDB(err)
 	}
 
-	if err = q.NegateQuestionPositions(ctx, quizID); err != nil {
+	// Перенумеровываем оставшиеся вопросы раунда без дырок.
+	if err = q.NegateQuestionPositions(ctx, roundID); err != nil {
 		return mapDB(err)
 	}
 
 	position := int32(1)
 	for _, question := range current {
-		if question.ID == questionID {
+		if question.ID == questionID || question.RoundID != roundID {
 			continue
 		}
 
 		if err = q.SetQuestionPosition(ctx, sqlcdb.SetQuestionPositionParams{
-			QuizID:   quizID,
+			RoundID:  roundID,
 			ID:       question.ID,
 			Position: position,
 		}); err != nil {
@@ -321,7 +308,7 @@ func (r *QuestionRepository) Delete(ctx context.Context, quizID, questionID uuid
 	return tx.Commit(ctx)
 }
 
-func (r *QuestionRepository) Reorder(ctx context.Context, quizID uuid.UUID, ids []uuid.UUID) error {
+func (r *QuestionRepository) Reorder(ctx context.Context, quizID, roundID uuid.UUID, ids []uuid.UUID) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -334,13 +321,13 @@ func (r *QuestionRepository) Reorder(ctx context.Context, quizID uuid.UUID, ids 
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	q := r.q.WithTx(tx)
-	if err = q.NegateQuestionPositions(ctx, quizID); err != nil {
+	if err = q.NegateQuestionPositions(ctx, roundID); err != nil {
 		return mapDB(err)
 	}
 
 	for i, id := range ids {
 		if err = q.SetQuestionPosition(ctx, sqlcdb.SetQuestionPositionParams{
-			QuizID:   quizID,
+			RoundID:  roundID,
 			ID:       id,
 			Position: int32(i + 1),
 		}); err != nil {
@@ -393,11 +380,11 @@ func replaceChildren(ctx context.Context, q *sqlcdb.Queries, questionID uuid.UUI
 }
 
 func assemble(
-	id, quizID uuid.UUID,
+	id, quizID, roundID uuid.UUID,
 	position int32,
 	typ, text string,
 	timeLimitSec, points int32,
-	category string,
+	roundTitle string,
 	options []entity.AnswerOption,
 	answers []string,
 ) entity.Question {
@@ -412,12 +399,13 @@ func assemble(
 	return entity.Question{
 		ID:           id,
 		QuizID:       quizID,
+		RoundID:      roundID,
 		Position:     int(position),
 		Type:         entity.QuestionType(typ),
 		Text:         text,
 		TimeLimitSec: int(timeLimitSec),
 		Points:       int(points),
-		Category:     category,
+		RoundTitle:   roundTitle,
 		Options:      options,
 		TextAnswers:  answers,
 	}

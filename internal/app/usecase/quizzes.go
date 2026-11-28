@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/google/uuid"
 
@@ -16,10 +17,23 @@ import (
 type Quizzes struct {
 	quizzes repository.QuizRepository
 	issuer  auth.TokenIssuer
+	scanner QuizScanner
 }
 
-func NewQuizzes(quizzes repository.QuizRepository, issuer auth.TokenIssuer) *Quizzes {
-	return &Quizzes{quizzes: quizzes, issuer: issuer}
+func NewQuizzes(quizzes repository.QuizRepository, issuer auth.TokenIssuer, scanner QuizScanner) *Quizzes {
+	return &Quizzes{quizzes: quizzes, issuer: issuer, scanner: scanner}
+}
+
+// rescanQuietly перепроверяет игру на стоп-слова после правки.
+// Ошибка модерации не должна ломать сохранение — только лог.
+func (q *Quizzes) rescanQuietly(ctx context.Context, quizID uuid.UUID) {
+	if q.scanner == nil {
+		return
+	}
+
+	if err := q.scanner.ScanQuiz(ctx, quizID); err != nil {
+		slog.Error("moderation rescan failed", "category", "moderation", "quiz_id", quizID, "error", err)
+	}
 }
 
 func (q *Quizzes) Create(ctx context.Context, title, description string, gameType entity.QuizGameType, breakAfterRound int) (entity.Quiz, error) {
@@ -45,7 +59,7 @@ func (q *Quizzes) Create(ctx context.Context, title, description string, gameTyp
 		return entity.Quiz{}, err
 	}
 
-	return q.quizzes.Create(ctx, entity.Quiz{
+	created, err := q.quizzes.Create(ctx, entity.Quiz{
 		Title:           title,
 		Description:     description,
 		OwnerID:         actor.UserID,
@@ -53,6 +67,13 @@ func (q *Quizzes) Create(ctx context.Context, title, description string, gameTyp
 		GameType:        gameType,
 		BreakAfterRound: breakAfterRound,
 	})
+	if err != nil {
+		return entity.Quiz{}, err
+	}
+
+	q.rescanQuietly(ctx, created.ID)
+
+	return created, nil
 }
 
 func (q *Quizzes) List(ctx context.Context, statusesRaw, gameTypesRaw, categories []string, search string, limit, offset int) ([]entity.Quiz, int64, error) {
@@ -201,7 +222,14 @@ func (q *Quizzes) Update(ctx context.Context, id uuid.UUID, patch QuizUpdate) (e
 	quiz.GameType = gameType
 	quiz.BreakAfterRound = breakAfterRound
 
-	return q.quizzes.Update(ctx, quiz)
+	updated, err := q.quizzes.Update(ctx, quiz)
+	if err != nil {
+		return entity.Quiz{}, err
+	}
+
+	q.rescanQuietly(ctx, updated.ID)
+
+	return updated, nil
 }
 
 func (q *Quizzes) Delete(ctx context.Context, id uuid.UUID) error {

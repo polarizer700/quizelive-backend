@@ -92,12 +92,33 @@ func TestListQuizzesMultiFilters(t *testing.T) {
 			t.Fatalf("create quiz %q status %d id %q", title, status, quiz.ID)
 		}
 
+		mechanic := "standard"
+		if gameType == "jeopardy" {
+			mechanic = "board_column"
+		}
+
+		roundTitle := category
+		if roundTitle == "" {
+			roundTitle = "Раунд 1"
+		}
+
+		var round struct {
+			ID string `json:"id"`
+		}
+		status = doJSON(t, client, http.MethodPost, httpServer.URL+"/api/v1/quizzes/"+quiz.ID+"/rounds", login.AccessToken, map[string]string{
+			"title":    roundTitle,
+			"mechanic": mechanic,
+		}, &round)
+		if status != http.StatusCreated || round.ID == "" {
+			t.Fatalf("create round status %d id %q", status, round.ID)
+		}
+
 		status = doJSON(t, client, http.MethodPost, httpServer.URL+"/api/v1/quizzes/"+quiz.ID+"/questions", login.AccessToken, map[string]any{
 			"type":           "single",
 			"text":           "Вопрос",
 			"time_limit_sec": 20,
 			"points":         1000,
-			"category":       category,
+			"round_id":       round.ID,
 			"options": []map[string]any{
 				{"text": "Да", "is_correct": true},
 				{"text": "Нет", "is_correct": false},

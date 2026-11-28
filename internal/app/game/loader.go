@@ -123,7 +123,7 @@ func (l *Loader) snapshot(rows []entity.Question) []game.Question {
 			Text:     row.Text,
 			Limit:    time.Duration(row.TimeLimitSec) * time.Second,
 			Points:   row.Points,
-			Category: row.Category,
+			Category: row.RoundTitle,
 			Options:  options,
 			Answers:  append([]string(nil), row.TextAnswers...),
 			ImageURL: mediaURL(l.mediaPublicURL, row.ImageKey, row.ImageURL),

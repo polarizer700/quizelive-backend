@@ -14,11 +14,12 @@ import (
 )
 
 type QuizRepository struct {
-	q *sqlcdb.Queries
+	pool *pgxpool.Pool
+	q    *sqlcdb.Queries
 }
 
 func NewQuizRepository(pool *pgxpool.Pool) *QuizRepository {
-	return &QuizRepository{q: sqlcdb.New(pool)}
+	return &QuizRepository{pool: pool, q: sqlcdb.New(pool)}
 }
 
 func (r *QuizRepository) Create(ctx context.Context, quiz entity.Quiz) (entity.Quiz, error) {
@@ -50,13 +51,13 @@ func (r *QuizRepository) List(ctx context.Context, filter repository.QuizFilter)
 	params := quizFilter(filter)
 
 	rows, err := r.q.ListQuizzes(ctx, sqlcdb.ListQuizzesParams{
-		OwnerID:   params.OwnerID,
-		Statuses:  params.Statuses,
-		GameTypes: params.GameTypes,
+		OwnerID:    params.OwnerID,
+		Statuses:   params.Statuses,
+		GameTypes:  params.GameTypes,
 		Categories: params.Categories,
-		Search:    params.Search,
-		RowLimit:  filter.Page.Limit,
-		RowOffset: filter.Page.Offset,
+		Search:     params.Search,
+		RowLimit:   filter.Page.Limit,
+		RowOffset:  filter.Page.Offset,
 	})
 	if err != nil {
 		return nil, 0, mapDB(err)
@@ -126,8 +127,31 @@ func (r *QuizRepository) ListPublic(ctx context.Context, filter repository.Publi
 	return games, total, nil
 }
 
+// Delete явно удаляет вопросы и раунды игры, затем саму игру — в одной
+// транзакции. В БД каскадов нет (RESTRICT), случайное удаление невозможно.
 func (r *QuizRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return mapDB(r.q.DeleteQuiz(ctx, id))
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	q := r.q.WithTx(tx)
+
+	if err = q.DeleteQuestionsByQuiz(ctx, id); err != nil {
+		return mapDB(err)
+	}
+
+	if err = q.DeleteRoundsByQuiz(ctx, id); err != nil {
+		return mapDB(err)
+	}
+
+	if err = q.DeleteQuiz(ctx, id); err != nil {
+		return mapDB(err)
+	}
+
+	return tx.Commit(ctx)
 }
 
 func quizFilter(filter repository.QuizFilter) sqlcdb.CountQuizzesParams {

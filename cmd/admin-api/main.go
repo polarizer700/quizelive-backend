@@ -53,6 +53,40 @@ func main() {
 				},
 				Action: createAdmin,
 			},
+			{
+				Name:  "scan-moderation",
+				Usage: "Разово прогоняет сканер стоп-слов по всем играм (для системного cron)",
+				Action: func(ctx context.Context, _ *cli.Command) error {
+					var moderation *usecase.Moderation
+
+					app := fx.New(di.Module(), fx.Populate(&moderation))
+					startCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+					defer cancel()
+
+					if err := app.Start(startCtx); err != nil {
+						return err
+					}
+
+					defer func() {
+						stopCtx, stopCancel := context.WithTimeout(context.Background(), 10*time.Second)
+						defer stopCancel()
+						_ = app.Stop(stopCtx)
+					}()
+
+					scanCtx, scanCancel := context.WithTimeout(ctx, 10*time.Minute)
+					defer scanCancel()
+
+					result, err := moderation.ScanAll(scanCtx)
+					if err != nil {
+						return err
+					}
+
+					fmt.Printf("moderation scan done: texts=%d flags_new=%d flags_open=%d\n",
+						result.TextsScanned, result.FlagsNew, result.FlagsOpen)
+
+					return nil
+				},
+			},
 		},
 	}
 

@@ -20,6 +20,24 @@ const (
 	BearerAuthScopes = "bearerAuth.Scopes"
 )
 
+// Defines values for ModerationField.
+const (
+	OptionText       ModerationField = "option_text"
+	QuestionCategory ModerationField = "question_category"
+	QuestionText     ModerationField = "question_text"
+	QuizDescription  ModerationField = "quiz_description"
+	QuizTitle        ModerationField = "quiz_title"
+	RoundTitle       ModerationField = "round_title"
+	TextAnswer       ModerationField = "text_answer"
+)
+
+// Defines values for ModerationFlagStatus.
+const (
+	Dismissed ModerationFlagStatus = "dismissed"
+	Open      ModerationFlagStatus = "open"
+	Reviewed  ModerationFlagStatus = "reviewed"
+)
+
 // Defines values for QuestionType.
 const (
 	Multiple QuestionType = "multiple"
@@ -38,6 +56,14 @@ const (
 const (
 	Draft     QuizStatus = "draft"
 	Published QuizStatus = "published"
+)
+
+// Defines values for RoundMechanic.
+const (
+	Blitz       RoundMechanic = "blitz"
+	BoardColumn RoundMechanic = "board_column"
+	Matching    RoundMechanic = "matching"
+	Standard    RoundMechanic = "standard"
 )
 
 // Defines values for UserRole.
@@ -88,6 +114,12 @@ type CreateQuizRequest struct {
 	Title    string        `json:"title"`
 }
 
+// CreateStopWordRequest defines model for CreateStopWordRequest.
+type CreateStopWordRequest struct {
+	// Word Слово или фраза; регистр и ё/е не важны
+	Word string `json:"word"`
+}
+
 // CreateUserRequest defines model for CreateUserRequest.
 type CreateUserRequest struct {
 	Email    openapi_types.Email `json:"email"`
@@ -124,6 +156,52 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
+// ModerationField Какое поле поймало стоп-слово:
+// название/описание игры, текст вопроса, название раунда, вариант ответа, текстовый ответ.
+type ModerationField string
+
+// ModerationFlag defines model for ModerationFlag.
+type ModerationFlag struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Excerpt Фрагмент текста, в котором найдено слово
+	Excerpt string `json:"excerpt"`
+
+	// Field Какое поле поймало стоп-слово:
+	// название/описание игры, текст вопроса, название раунда, вариант ответа, текстовый ответ.
+	Field      ModerationField     `json:"field"`
+	Id         openapi_types.UUID  `json:"id"`
+	QuestionId *openapi_types.UUID `json:"question_id,omitempty"`
+	QuizId     openapi_types.UUID  `json:"quiz_id"`
+	QuizTitle  string              `json:"quiz_title"`
+	ResolvedAt *time.Time          `json:"resolved_at,omitempty"`
+
+	// Status open — ждёт разбора, reviewed — проверено, dismissed — ложное срабатывание.
+	Status   ModerationFlagStatus `json:"status"`
+	StopWord string               `json:"stop_word"`
+}
+
+// ModerationFlagList defines model for ModerationFlagList.
+type ModerationFlagList struct {
+	Items []ModerationFlag `json:"items"`
+	Total int64            `json:"total"`
+}
+
+// ModerationFlagStatus open — ждёт разбора, reviewed — проверено, dismissed — ложное срабатывание.
+type ModerationFlagStatus string
+
+// ModerationScanResult defines model for ModerationScanResult.
+type ModerationScanResult struct {
+	// FlagsNew Сколько новых флагов создано этим прогоном
+	FlagsNew int `json:"flags_new"`
+
+	// FlagsOpen Всего открытых флагов после прогона
+	FlagsOpen int `json:"flags_open"`
+
+	// TextsScanned Сколько текстовых полей проверено
+	TextsScanned int `json:"texts_scanned"`
+}
+
 // PublicGame defines model for PublicGame.
 type PublicGame struct {
 	CreatedAt   time.Time `json:"created_at"`
@@ -148,29 +226,33 @@ type PublicGameList struct {
 
 // Question defines model for Question.
 type Question struct {
-	Category     string             `json:"category"`
-	Id           openapi_types.UUID `json:"id"`
-	ImageUrl     *string            `json:"image_url,omitempty"`
-	Options      []AnswerOption     `json:"options"`
-	Points       int                `json:"points"`
-	Position     int                `json:"position"`
-	QuizId       openapi_types.UUID `json:"quiz_id"`
-	Text         string             `json:"text"`
-	TextAnswers  []string           `json:"text_answers"`
-	TimeLimitSec int                `json:"time_limit_sec"`
-	Type         QuestionType       `json:"type"`
+	Id       openapi_types.UUID `json:"id"`
+	ImageUrl *string            `json:"image_url,omitempty"`
+	Options  []AnswerOption     `json:"options"`
+	Points   int                `json:"points"`
+	Position int                `json:"position"`
+	QuizId   openapi_types.UUID `json:"quiz_id"`
+	RoundId  openapi_types.UUID `json:"round_id"`
+
+	// RoundTitle Название раунда, денормализовано для отображения
+	RoundTitle   string       `json:"round_title"`
+	Text         string       `json:"text"`
+	TextAnswers  []string     `json:"text_answers"`
+	TimeLimitSec int          `json:"time_limit_sec"`
+	Type         QuestionType `json:"type"`
 }
 
 // QuestionInput defines model for QuestionInput.
 type QuestionInput struct {
-	// Category Необязательная категория (раунд) вопроса
-	Category     *string              `json:"category,omitempty"`
-	Options      *[]AnswerOptionInput `json:"options,omitempty"`
-	Points       int                  `json:"points"`
-	Text         string               `json:"text"`
-	TextAnswers  *[]string            `json:"text_answers,omitempty"`
-	TimeLimitSec int                  `json:"time_limit_sec"`
-	Type         QuestionType         `json:"type"`
+	Options *[]AnswerOptionInput `json:"options,omitempty"`
+	Points  int                  `json:"points"`
+
+	// RoundId Раунд, которому принадлежит вопрос. При обновлении игнорируется
+	RoundId      openapi_types.UUID `json:"round_id"`
+	Text         string             `json:"text"`
+	TextAnswers  *[]string          `json:"text_answers,omitempty"`
+	TimeLimitSec int                `json:"time_limit_sec"`
+	Type         QuestionType       `json:"type"`
 }
 
 // QuestionType defines model for QuestionType.
@@ -219,12 +301,64 @@ type RegisterRequest struct {
 // ReorderQuestionsRequest defines model for ReorderQuestionsRequest.
 type ReorderQuestionsRequest struct {
 	QuestionIds []openapi_types.UUID `json:"question_ids"`
+
+	// RoundId Раунд, внутри которого меняется порядок
+	RoundId openapi_types.UUID `json:"round_id"`
+}
+
+// ReorderRoundsRequest defines model for ReorderRoundsRequest.
+type ReorderRoundsRequest struct {
+	RoundIds []openapi_types.UUID `json:"round_ids"`
 }
 
 // ResetPasswordRequest defines model for ResetPasswordRequest.
 type ResetPasswordRequest struct {
 	Password string `json:"password"`
 	Token    string `json:"token"`
+}
+
+// Round defines model for Round.
+type Round struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Mechanic Механика раунда: standard — вопросы по очереди, matching — вопрос на сопоставление,
+	// blitz — быстрый раунд, board_column — колонка доски в своей игре.
+	Mechanic       RoundMechanic      `json:"mechanic"`
+	Position       int                `json:"position"`
+	QuestionsCount int64              `json:"questions_count"`
+	QuizId         openapi_types.UUID `json:"quiz_id"`
+	Title          string             `json:"title"`
+}
+
+// RoundInput defines model for RoundInput.
+type RoundInput struct {
+	// Mechanic Механика раунда: standard — вопросы по очереди, matching — вопрос на сопоставление,
+	// blitz — быстрый раунд, board_column — колонка доски в своей игре.
+	Mechanic RoundMechanic `json:"mechanic"`
+	Title    string        `json:"title"`
+}
+
+// RoundMechanic Механика раунда: standard — вопросы по очереди, matching — вопрос на сопоставление,
+// blitz — быстрый раунд, board_column — колонка доски в своей игре.
+type RoundMechanic string
+
+// StopWord defines model for StopWord.
+type StopWord struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Word      string             `json:"word"`
+}
+
+// StopWordList defines model for StopWordList.
+type StopWordList struct {
+	Items []StopWord `json:"items"`
+	Total int64      `json:"total"`
+}
+
+// UpdateModerationFlagRequest defines model for UpdateModerationFlagRequest.
+type UpdateModerationFlagRequest struct {
+	// Status open — ждёт разбора, reviewed — проверено, dismissed — ложное срабатывание.
+	Status ModerationFlagStatus `json:"status"`
 }
 
 // UpdateQuizRequest defines model for UpdateQuizRequest.
@@ -270,6 +404,9 @@ type VerifyEmailRequest struct {
 	Token string `json:"token"`
 }
 
+// FlagId defines model for FlagId.
+type FlagId = openapi_types.UUID
+
 // Limit defines model for Limit.
 type Limit = int
 
@@ -281,6 +418,12 @@ type QuestionId = openapi_types.UUID
 
 // QuizId defines model for QuizId.
 type QuizId = openapi_types.UUID
+
+// RoundId defines model for RoundId.
+type RoundId = openapi_types.UUID
+
+// StopWordId defines model for StopWordId.
+type StopWordId = openapi_types.UUID
 
 // UserId defines model for UserId.
 type UserId = openapi_types.UUID
@@ -319,6 +462,24 @@ type ListPublicGamesParams struct {
 	Category *[]string `form:"category,omitempty" json:"category,omitempty"`
 
 	// Q Поиск по названию и описанию
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// ListModerationFlagsParams defines parameters for ListModerationFlags.
+type ListModerationFlagsParams struct {
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Status Фильтр по статусам (несколько значений через запятую — ИЛИ)
+	Status *[]ModerationFlagStatus `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ListStopWordsParams defines parameters for ListStopWords.
+type ListStopWordsParams struct {
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Q Поиск по слову
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 }
 
@@ -361,6 +522,12 @@ type ResetPasswordJSONRequestBody = ResetPasswordRequest
 // VerifyEmailJSONRequestBody defines body for VerifyEmail for application/json ContentType.
 type VerifyEmailJSONRequestBody = VerifyEmailRequest
 
+// ResolveModerationFlagJSONRequestBody defines body for ResolveModerationFlag for application/json ContentType.
+type ResolveModerationFlagJSONRequestBody = UpdateModerationFlagRequest
+
+// CreateStopWordJSONRequestBody defines body for CreateStopWord for application/json ContentType.
+type CreateStopWordJSONRequestBody = CreateStopWordRequest
+
 // CreateQuizJSONRequestBody defines body for CreateQuiz for application/json ContentType.
 type CreateQuizJSONRequestBody = CreateQuizRequest
 
@@ -375,6 +542,15 @@ type ReorderQuestionsJSONRequestBody = ReorderQuestionsRequest
 
 // UpdateQuestionJSONRequestBody defines body for UpdateQuestion for application/json ContentType.
 type UpdateQuestionJSONRequestBody = QuestionInput
+
+// CreateRoundJSONRequestBody defines body for CreateRound for application/json ContentType.
+type CreateRoundJSONRequestBody = RoundInput
+
+// ReorderRoundsJSONRequestBody defines body for ReorderRounds for application/json ContentType.
+type ReorderRoundsJSONRequestBody = ReorderRoundsRequest
+
+// UpdateRoundJSONRequestBody defines body for UpdateRound for application/json ContentType.
+type UpdateRoundJSONRequestBody = RoundInput
 
 // CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
 type CreateUserJSONRequestBody = CreateUserRequest
@@ -412,6 +588,24 @@ type ServerInterface interface {
 	// (GET /api/v1/games/public)
 	ListPublicGames(w http.ResponseWriter, r *http.Request, params ListPublicGamesParams)
 
+	// (GET /api/v1/moderation/flags)
+	ListModerationFlags(w http.ResponseWriter, r *http.Request, params ListModerationFlagsParams)
+
+	// (PATCH /api/v1/moderation/flags/{flagId})
+	ResolveModerationFlag(w http.ResponseWriter, r *http.Request, flagId FlagId)
+
+	// (POST /api/v1/moderation/scan)
+	RunModerationScan(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/v1/moderation/stop-words)
+	ListStopWords(w http.ResponseWriter, r *http.Request, params ListStopWordsParams)
+
+	// (POST /api/v1/moderation/stop-words)
+	CreateStopWord(w http.ResponseWriter, r *http.Request)
+
+	// (DELETE /api/v1/moderation/stop-words/{stopWordId})
+	DeleteStopWord(w http.ResponseWriter, r *http.Request, stopWordId StopWordId)
+
 	// (GET /api/v1/quizzes)
 	ListQuizzes(w http.ResponseWriter, r *http.Request, params ListQuizzesParams)
 
@@ -447,6 +641,21 @@ type ServerInterface interface {
 
 	// (PATCH /api/v1/quizzes/{quizId}/questions/{questionId})
 	UpdateQuestion(w http.ResponseWriter, r *http.Request, quizId QuizId, questionId QuestionId)
+
+	// (GET /api/v1/quizzes/{quizId}/rounds)
+	ListRounds(w http.ResponseWriter, r *http.Request, quizId QuizId)
+
+	// (POST /api/v1/quizzes/{quizId}/rounds)
+	CreateRound(w http.ResponseWriter, r *http.Request, quizId QuizId)
+
+	// (POST /api/v1/quizzes/{quizId}/rounds/reorder)
+	ReorderRounds(w http.ResponseWriter, r *http.Request, quizId QuizId)
+
+	// (DELETE /api/v1/quizzes/{quizId}/rounds/{roundId})
+	DeleteRound(w http.ResponseWriter, r *http.Request, quizId QuizId, roundId RoundId)
+
+	// (PATCH /api/v1/quizzes/{quizId}/rounds/{roundId})
+	UpdateRound(w http.ResponseWriter, r *http.Request, quizId QuizId, roundId RoundId)
 
 	// (GET /api/v1/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -513,6 +722,36 @@ func (_ Unimplemented) ListPublicGames(w http.ResponseWriter, r *http.Request, p
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /api/v1/moderation/flags)
+func (_ Unimplemented) ListModerationFlags(w http.ResponseWriter, r *http.Request, params ListModerationFlagsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /api/v1/moderation/flags/{flagId})
+func (_ Unimplemented) ResolveModerationFlag(w http.ResponseWriter, r *http.Request, flagId FlagId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/moderation/scan)
+func (_ Unimplemented) RunModerationScan(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/moderation/stop-words)
+func (_ Unimplemented) ListStopWords(w http.ResponseWriter, r *http.Request, params ListStopWordsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/moderation/stop-words)
+func (_ Unimplemented) CreateStopWord(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /api/v1/moderation/stop-words/{stopWordId})
+func (_ Unimplemented) DeleteStopWord(w http.ResponseWriter, r *http.Request, stopWordId StopWordId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /api/v1/quizzes)
 func (_ Unimplemented) ListQuizzes(w http.ResponseWriter, r *http.Request, params ListQuizzesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -570,6 +809,31 @@ func (_ Unimplemented) GetQuestion(w http.ResponseWriter, r *http.Request, quizI
 
 // (PATCH /api/v1/quizzes/{quizId}/questions/{questionId})
 func (_ Unimplemented) UpdateQuestion(w http.ResponseWriter, r *http.Request, quizId QuizId, questionId QuestionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/quizzes/{quizId}/rounds)
+func (_ Unimplemented) ListRounds(w http.ResponseWriter, r *http.Request, quizId QuizId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/quizzes/{quizId}/rounds)
+func (_ Unimplemented) CreateRound(w http.ResponseWriter, r *http.Request, quizId QuizId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/quizzes/{quizId}/rounds/reorder)
+func (_ Unimplemented) ReorderRounds(w http.ResponseWriter, r *http.Request, quizId QuizId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /api/v1/quizzes/{quizId}/rounds/{roundId})
+func (_ Unimplemented) DeleteRound(w http.ResponseWriter, r *http.Request, quizId QuizId, roundId RoundId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /api/v1/quizzes/{quizId}/rounds/{roundId})
+func (_ Unimplemented) UpdateRound(w http.ResponseWriter, r *http.Request, quizId QuizId, roundId RoundId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -802,6 +1066,206 @@ func (siw *ServerInterfaceWrapper) ListPublicGames(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListPublicGames(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListModerationFlags operation middleware
+func (siw *ServerInterfaceWrapper) ListModerationFlags(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListModerationFlagsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "limit", r.URL.Query(), &params.Limit)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "offset", r.URL.Query(), &params.Offset)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameter("form", false, false, "status", r.URL.Query(), &params.Status)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListModerationFlags(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResolveModerationFlag operation middleware
+func (siw *ServerInterfaceWrapper) ResolveModerationFlag(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "flagId" -------------
+	var flagId FlagId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "flagId", chi.URLParam(r, "flagId"), &flagId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "flagId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResolveModerationFlag(w, r, flagId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RunModerationScan operation middleware
+func (siw *ServerInterfaceWrapper) RunModerationScan(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RunModerationScan(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListStopWords operation middleware
+func (siw *ServerInterfaceWrapper) ListStopWords(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListStopWordsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "limit", r.URL.Query(), &params.Limit)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "offset", r.URL.Query(), &params.Offset)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "q", r.URL.Query(), &params.Q)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListStopWords(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateStopWord operation middleware
+func (siw *ServerInterfaceWrapper) CreateStopWord(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateStopWord(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteStopWord operation middleware
+func (siw *ServerInterfaceWrapper) DeleteStopWord(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "stopWordId" -------------
+	var stopWordId StopWordId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "stopWordId", chi.URLParam(r, "stopWordId"), &stopWordId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "stopWordId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteStopWord(w, r, stopWordId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1241,6 +1705,179 @@ func (siw *ServerInterfaceWrapper) UpdateQuestion(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListRounds operation middleware
+func (siw *ServerInterfaceWrapper) ListRounds(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "quizId" -------------
+	var quizId QuizId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "quizId", chi.URLParam(r, "quizId"), &quizId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "quizId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRounds(w, r, quizId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRound operation middleware
+func (siw *ServerInterfaceWrapper) CreateRound(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "quizId" -------------
+	var quizId QuizId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "quizId", chi.URLParam(r, "quizId"), &quizId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "quizId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRound(w, r, quizId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReorderRounds operation middleware
+func (siw *ServerInterfaceWrapper) ReorderRounds(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "quizId" -------------
+	var quizId QuizId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "quizId", chi.URLParam(r, "quizId"), &quizId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "quizId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReorderRounds(w, r, quizId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRound operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRound(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "quizId" -------------
+	var quizId QuizId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "quizId", chi.URLParam(r, "quizId"), &quizId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "quizId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "roundId" -------------
+	var roundId RoundId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "roundId", chi.URLParam(r, "roundId"), &roundId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "roundId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRound(w, r, quizId, roundId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRound operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRound(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "quizId" -------------
+	var quizId QuizId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "quizId", chi.URLParam(r, "quizId"), &quizId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "quizId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "roundId" -------------
+	var roundId RoundId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "roundId", chi.URLParam(r, "roundId"), &roundId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "roundId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRound(w, r, quizId, roundId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -1536,6 +2173,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/games/public", wrapper.ListPublicGames)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/moderation/flags", wrapper.ListModerationFlags)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/moderation/flags/{flagId}", wrapper.ResolveModerationFlag)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/moderation/scan", wrapper.RunModerationScan)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/moderation/stop-words", wrapper.ListStopWords)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/moderation/stop-words", wrapper.CreateStopWord)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/moderation/stop-words/{stopWordId}", wrapper.DeleteStopWord)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/quizzes", wrapper.ListQuizzes)
 	})
 	r.Group(func(r chi.Router) {
@@ -1570,6 +2225,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/quizzes/{quizId}/questions/{questionId}", wrapper.UpdateQuestion)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/quizzes/{quizId}/rounds", wrapper.ListRounds)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/quizzes/{quizId}/rounds", wrapper.CreateRound)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/quizzes/{quizId}/rounds/reorder", wrapper.ReorderRounds)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/quizzes/{quizId}/rounds/{roundId}", wrapper.DeleteRound)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/quizzes/{quizId}/rounds/{roundId}", wrapper.UpdateRound)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/users", wrapper.ListUsers)
@@ -1832,6 +2502,269 @@ type ListPublicGames401JSONResponse struct{ UnauthorizedJSONResponse }
 func (response ListPublicGames401JSONResponse) VisitListPublicGamesResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListModerationFlagsRequestObject struct {
+	Params ListModerationFlagsParams
+}
+
+type ListModerationFlagsResponseObject interface {
+	VisitListModerationFlagsResponse(w http.ResponseWriter) error
+}
+
+type ListModerationFlags200JSONResponse ModerationFlagList
+
+func (response ListModerationFlags200JSONResponse) VisitListModerationFlagsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListModerationFlags400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListModerationFlags400JSONResponse) VisitListModerationFlagsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListModerationFlags401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListModerationFlags401JSONResponse) VisitListModerationFlagsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListModerationFlags403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListModerationFlags403JSONResponse) VisitListModerationFlagsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ResolveModerationFlagRequestObject struct {
+	FlagId FlagId `json:"flagId"`
+	Body   *ResolveModerationFlagJSONRequestBody
+}
+
+type ResolveModerationFlagResponseObject interface {
+	VisitResolveModerationFlagResponse(w http.ResponseWriter) error
+}
+
+type ResolveModerationFlag200JSONResponse ModerationFlag
+
+func (response ResolveModerationFlag200JSONResponse) VisitResolveModerationFlagResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ResolveModerationFlag400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ResolveModerationFlag400JSONResponse) VisitResolveModerationFlagResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ResolveModerationFlag401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ResolveModerationFlag401JSONResponse) VisitResolveModerationFlagResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ResolveModerationFlag403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ResolveModerationFlag403JSONResponse) VisitResolveModerationFlagResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ResolveModerationFlag404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ResolveModerationFlag404JSONResponse) VisitResolveModerationFlagResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RunModerationScanRequestObject struct {
+}
+
+type RunModerationScanResponseObject interface {
+	VisitRunModerationScanResponse(w http.ResponseWriter) error
+}
+
+type RunModerationScan200JSONResponse ModerationScanResult
+
+func (response RunModerationScan200JSONResponse) VisitRunModerationScanResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RunModerationScan401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RunModerationScan401JSONResponse) VisitRunModerationScanResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RunModerationScan403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RunModerationScan403JSONResponse) VisitRunModerationScanResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListStopWordsRequestObject struct {
+	Params ListStopWordsParams
+}
+
+type ListStopWordsResponseObject interface {
+	VisitListStopWordsResponse(w http.ResponseWriter) error
+}
+
+type ListStopWords200JSONResponse StopWordList
+
+func (response ListStopWords200JSONResponse) VisitListStopWordsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListStopWords401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListStopWords401JSONResponse) VisitListStopWordsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListStopWords403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListStopWords403JSONResponse) VisitListStopWordsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateStopWordRequestObject struct {
+	Body *CreateStopWordJSONRequestBody
+}
+
+type CreateStopWordResponseObject interface {
+	VisitCreateStopWordResponse(w http.ResponseWriter) error
+}
+
+type CreateStopWord201JSONResponse StopWord
+
+func (response CreateStopWord201JSONResponse) VisitCreateStopWordResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateStopWord400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateStopWord400JSONResponse) VisitCreateStopWordResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateStopWord401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateStopWord401JSONResponse) VisitCreateStopWordResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateStopWord403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateStopWord403JSONResponse) VisitCreateStopWordResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateStopWord409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateStopWord409JSONResponse) VisitCreateStopWordResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteStopWordRequestObject struct {
+	StopWordId StopWordId `json:"stopWordId"`
+}
+
+type DeleteStopWordResponseObject interface {
+	VisitDeleteStopWordResponse(w http.ResponseWriter) error
+}
+
+type DeleteStopWord204Response struct {
+}
+
+func (response DeleteStopWord204Response) VisitDeleteStopWordResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteStopWord401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteStopWord401JSONResponse) VisitDeleteStopWordResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteStopWord403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteStopWord403JSONResponse) VisitDeleteStopWordResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteStopWord404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteStopWord404JSONResponse) VisitDeleteStopWordResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -2378,6 +3311,248 @@ func (response UpdateQuestion404JSONResponse) VisitUpdateQuestionResponse(w http
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListRoundsRequestObject struct {
+	QuizId QuizId `json:"quizId"`
+}
+
+type ListRoundsResponseObject interface {
+	VisitListRoundsResponse(w http.ResponseWriter) error
+}
+
+type ListRounds200JSONResponse []Round
+
+func (response ListRounds200JSONResponse) VisitListRoundsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListRounds401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListRounds401JSONResponse) VisitListRoundsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListRounds404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListRounds404JSONResponse) VisitListRoundsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateRoundRequestObject struct {
+	QuizId QuizId `json:"quizId"`
+	Body   *CreateRoundJSONRequestBody
+}
+
+type CreateRoundResponseObject interface {
+	VisitCreateRoundResponse(w http.ResponseWriter) error
+}
+
+type CreateRound201JSONResponse Round
+
+func (response CreateRound201JSONResponse) VisitCreateRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateRound400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateRound400JSONResponse) VisitCreateRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateRound401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateRound401JSONResponse) VisitCreateRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateRound403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateRound403JSONResponse) VisitCreateRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateRound404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateRound404JSONResponse) VisitCreateRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReorderRoundsRequestObject struct {
+	QuizId QuizId `json:"quizId"`
+	Body   *ReorderRoundsJSONRequestBody
+}
+
+type ReorderRoundsResponseObject interface {
+	VisitReorderRoundsResponse(w http.ResponseWriter) error
+}
+
+type ReorderRounds200JSONResponse []Round
+
+func (response ReorderRounds200JSONResponse) VisitReorderRoundsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReorderRounds400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ReorderRounds400JSONResponse) VisitReorderRoundsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReorderRounds401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ReorderRounds401JSONResponse) VisitReorderRoundsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReorderRounds403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ReorderRounds403JSONResponse) VisitReorderRoundsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReorderRounds404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ReorderRounds404JSONResponse) VisitReorderRoundsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteRoundRequestObject struct {
+	QuizId  QuizId  `json:"quizId"`
+	RoundId RoundId `json:"roundId"`
+}
+
+type DeleteRoundResponseObject interface {
+	VisitDeleteRoundResponse(w http.ResponseWriter) error
+}
+
+type DeleteRound204Response struct {
+}
+
+func (response DeleteRound204Response) VisitDeleteRoundResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRound401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteRound401JSONResponse) VisitDeleteRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteRound403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteRound403JSONResponse) VisitDeleteRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteRound404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteRound404JSONResponse) VisitDeleteRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateRoundRequestObject struct {
+	QuizId  QuizId  `json:"quizId"`
+	RoundId RoundId `json:"roundId"`
+	Body    *UpdateRoundJSONRequestBody
+}
+
+type UpdateRoundResponseObject interface {
+	VisitUpdateRoundResponse(w http.ResponseWriter) error
+}
+
+type UpdateRound200JSONResponse Round
+
+func (response UpdateRound200JSONResponse) VisitUpdateRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateRound400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateRound400JSONResponse) VisitUpdateRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateRound401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateRound401JSONResponse) VisitUpdateRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateRound403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateRound403JSONResponse) VisitUpdateRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateRound404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateRound404JSONResponse) VisitUpdateRoundResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -2655,6 +3830,24 @@ type StrictServerInterface interface {
 	// (GET /api/v1/games/public)
 	ListPublicGames(ctx context.Context, request ListPublicGamesRequestObject) (ListPublicGamesResponseObject, error)
 
+	// (GET /api/v1/moderation/flags)
+	ListModerationFlags(ctx context.Context, request ListModerationFlagsRequestObject) (ListModerationFlagsResponseObject, error)
+
+	// (PATCH /api/v1/moderation/flags/{flagId})
+	ResolveModerationFlag(ctx context.Context, request ResolveModerationFlagRequestObject) (ResolveModerationFlagResponseObject, error)
+
+	// (POST /api/v1/moderation/scan)
+	RunModerationScan(ctx context.Context, request RunModerationScanRequestObject) (RunModerationScanResponseObject, error)
+
+	// (GET /api/v1/moderation/stop-words)
+	ListStopWords(ctx context.Context, request ListStopWordsRequestObject) (ListStopWordsResponseObject, error)
+
+	// (POST /api/v1/moderation/stop-words)
+	CreateStopWord(ctx context.Context, request CreateStopWordRequestObject) (CreateStopWordResponseObject, error)
+
+	// (DELETE /api/v1/moderation/stop-words/{stopWordId})
+	DeleteStopWord(ctx context.Context, request DeleteStopWordRequestObject) (DeleteStopWordResponseObject, error)
+
 	// (GET /api/v1/quizzes)
 	ListQuizzes(ctx context.Context, request ListQuizzesRequestObject) (ListQuizzesResponseObject, error)
 
@@ -2690,6 +3883,21 @@ type StrictServerInterface interface {
 
 	// (PATCH /api/v1/quizzes/{quizId}/questions/{questionId})
 	UpdateQuestion(ctx context.Context, request UpdateQuestionRequestObject) (UpdateQuestionResponseObject, error)
+
+	// (GET /api/v1/quizzes/{quizId}/rounds)
+	ListRounds(ctx context.Context, request ListRoundsRequestObject) (ListRoundsResponseObject, error)
+
+	// (POST /api/v1/quizzes/{quizId}/rounds)
+	CreateRound(ctx context.Context, request CreateRoundRequestObject) (CreateRoundResponseObject, error)
+
+	// (POST /api/v1/quizzes/{quizId}/rounds/reorder)
+	ReorderRounds(ctx context.Context, request ReorderRoundsRequestObject) (ReorderRoundsResponseObject, error)
+
+	// (DELETE /api/v1/quizzes/{quizId}/rounds/{roundId})
+	DeleteRound(ctx context.Context, request DeleteRoundRequestObject) (DeleteRoundResponseObject, error)
+
+	// (PATCH /api/v1/quizzes/{quizId}/rounds/{roundId})
+	UpdateRound(ctx context.Context, request UpdateRoundRequestObject) (UpdateRoundResponseObject, error)
 
 	// (GET /api/v1/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -2984,6 +4192,172 @@ func (sh *strictHandler) ListPublicGames(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListPublicGamesResponseObject); ok {
 		if err := validResponse.VisitListPublicGamesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListModerationFlags operation middleware
+func (sh *strictHandler) ListModerationFlags(w http.ResponseWriter, r *http.Request, params ListModerationFlagsParams) {
+	var request ListModerationFlagsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListModerationFlags(ctx, request.(ListModerationFlagsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListModerationFlags")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListModerationFlagsResponseObject); ok {
+		if err := validResponse.VisitListModerationFlagsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResolveModerationFlag operation middleware
+func (sh *strictHandler) ResolveModerationFlag(w http.ResponseWriter, r *http.Request, flagId FlagId) {
+	var request ResolveModerationFlagRequestObject
+
+	request.FlagId = flagId
+
+	var body ResolveModerationFlagJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResolveModerationFlag(ctx, request.(ResolveModerationFlagRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResolveModerationFlag")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResolveModerationFlagResponseObject); ok {
+		if err := validResponse.VisitResolveModerationFlagResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RunModerationScan operation middleware
+func (sh *strictHandler) RunModerationScan(w http.ResponseWriter, r *http.Request) {
+	var request RunModerationScanRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RunModerationScan(ctx, request.(RunModerationScanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RunModerationScan")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RunModerationScanResponseObject); ok {
+		if err := validResponse.VisitRunModerationScanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListStopWords operation middleware
+func (sh *strictHandler) ListStopWords(w http.ResponseWriter, r *http.Request, params ListStopWordsParams) {
+	var request ListStopWordsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListStopWords(ctx, request.(ListStopWordsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListStopWords")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListStopWordsResponseObject); ok {
+		if err := validResponse.VisitListStopWordsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateStopWord operation middleware
+func (sh *strictHandler) CreateStopWord(w http.ResponseWriter, r *http.Request) {
+	var request CreateStopWordRequestObject
+
+	var body CreateStopWordJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateStopWord(ctx, request.(CreateStopWordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateStopWord")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateStopWordResponseObject); ok {
+		if err := validResponse.VisitCreateStopWordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteStopWord operation middleware
+func (sh *strictHandler) DeleteStopWord(w http.ResponseWriter, r *http.Request, stopWordId StopWordId) {
+	var request DeleteStopWordRequestObject
+
+	request.StopWordId = stopWordId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteStopWord(ctx, request.(DeleteStopWordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteStopWord")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteStopWordResponseObject); ok {
+		if err := validResponse.VisitDeleteStopWordResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3332,6 +4706,159 @@ func (sh *strictHandler) UpdateQuestion(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateQuestionResponseObject); ok {
 		if err := validResponse.VisitUpdateQuestionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRounds operation middleware
+func (sh *strictHandler) ListRounds(w http.ResponseWriter, r *http.Request, quizId QuizId) {
+	var request ListRoundsRequestObject
+
+	request.QuizId = quizId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRounds(ctx, request.(ListRoundsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRounds")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRoundsResponseObject); ok {
+		if err := validResponse.VisitListRoundsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRound operation middleware
+func (sh *strictHandler) CreateRound(w http.ResponseWriter, r *http.Request, quizId QuizId) {
+	var request CreateRoundRequestObject
+
+	request.QuizId = quizId
+
+	var body CreateRoundJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateRound(ctx, request.(CreateRoundRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRound")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRoundResponseObject); ok {
+		if err := validResponse.VisitCreateRoundResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReorderRounds operation middleware
+func (sh *strictHandler) ReorderRounds(w http.ResponseWriter, r *http.Request, quizId QuizId) {
+	var request ReorderRoundsRequestObject
+
+	request.QuizId = quizId
+
+	var body ReorderRoundsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReorderRounds(ctx, request.(ReorderRoundsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReorderRounds")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReorderRoundsResponseObject); ok {
+		if err := validResponse.VisitReorderRoundsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRound operation middleware
+func (sh *strictHandler) DeleteRound(w http.ResponseWriter, r *http.Request, quizId QuizId, roundId RoundId) {
+	var request DeleteRoundRequestObject
+
+	request.QuizId = quizId
+	request.RoundId = roundId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteRound(ctx, request.(DeleteRoundRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRound")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRoundResponseObject); ok {
+		if err := validResponse.VisitDeleteRoundResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRound operation middleware
+func (sh *strictHandler) UpdateRound(w http.ResponseWriter, r *http.Request, quizId QuizId, roundId RoundId) {
+	var request UpdateRoundRequestObject
+
+	request.QuizId = quizId
+	request.RoundId = roundId
+
+	var body UpdateRoundJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateRound(ctx, request.(UpdateRoundRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRound")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRoundResponseObject); ok {
+		if err := validResponse.VisitUpdateRoundResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

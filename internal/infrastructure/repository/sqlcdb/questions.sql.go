@@ -43,52 +43,52 @@ func (q *Queries) CreateOption(ctx context.Context, arg CreateOptionParams) (Ans
 }
 
 const createQuestion = `-- name: CreateQuestion :one
-INSERT INTO questions (quiz_id, position, type, text, time_limit_sec, points, category)
+INSERT INTO questions (quiz_id, round_id, position, type, text, time_limit_sec, points)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, quiz_id, position, type, text, time_limit_sec, points, category
+RETURNING id, quiz_id, round_id, position, type, text, time_limit_sec, points
 `
 
 type CreateQuestionParams struct {
 	QuizID       uuid.UUID
+	RoundID      uuid.UUID
 	Position     int32
 	Type         string
 	Text         string
 	TimeLimitSec int32
 	Points       int32
-	Category     string
 }
 
 type CreateQuestionRow struct {
 	ID           uuid.UUID
 	QuizID       uuid.UUID
+	RoundID      uuid.UUID
 	Position     int32
 	Type         string
 	Text         string
 	TimeLimitSec int32
 	Points       int32
-	Category     string
 }
 
 func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) (CreateQuestionRow, error) {
 	row := q.db.QueryRow(ctx, createQuestion,
 		arg.QuizID,
+		arg.RoundID,
 		arg.Position,
 		arg.Type,
 		arg.Text,
 		arg.TimeLimitSec,
 		arg.Points,
-		arg.Category,
 	)
 	var i CreateQuestionRow
 	err := row.Scan(
 		&i.ID,
 		&i.QuizID,
+		&i.RoundID,
 		&i.Position,
 		&i.Type,
 		&i.Text,
 		&i.TimeLimitSec,
 		&i.Points,
-		&i.Category,
 	)
 	return i, err
 }
@@ -134,6 +134,16 @@ func (q *Queries) DeleteQuestion(ctx context.Context, arg DeleteQuestionParams) 
 	return err
 }
 
+const deleteQuestionsByQuiz = `-- name: DeleteQuestionsByQuiz :exec
+DELETE FROM questions
+WHERE quiz_id = $1
+`
+
+func (q *Queries) DeleteQuestionsByQuiz(ctx context.Context, quizID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteQuestionsByQuiz, quizID)
+	return err
+}
+
 const deleteTextAnswersByQuestion = `-- name: DeleteTextAnswersByQuestion :exec
 DELETE FROM text_answers
 WHERE question_id = $1
@@ -145,10 +155,12 @@ func (q *Queries) DeleteTextAnswersByQuestion(ctx context.Context, questionID uu
 }
 
 const getQuestion = `-- name: GetQuestion :one
-SELECT id, quiz_id, position, type, text, time_limit_sec, points, category
-FROM questions
-WHERE id = $1
-  AND quiz_id = $2
+SELECT q.id, q.quiz_id, q.round_id, q.position, q.type, q.text, q.time_limit_sec, q.points,
+       r.title AS round_title
+FROM questions q
+JOIN rounds r ON r.id = q.round_id
+WHERE q.id = $1
+  AND q.quiz_id = $2
 `
 
 type GetQuestionParams struct {
@@ -159,12 +171,13 @@ type GetQuestionParams struct {
 type GetQuestionRow struct {
 	ID           uuid.UUID
 	QuizID       uuid.UUID
+	RoundID      uuid.UUID
 	Position     int32
 	Type         string
 	Text         string
 	TimeLimitSec int32
 	Points       int32
-	Category     string
+	RoundTitle   string
 }
 
 func (q *Queries) GetQuestion(ctx context.Context, arg GetQuestionParams) (GetQuestionRow, error) {
@@ -173,12 +186,13 @@ func (q *Queries) GetQuestion(ctx context.Context, arg GetQuestionParams) (GetQu
 	err := row.Scan(
 		&i.ID,
 		&i.QuizID,
+		&i.RoundID,
 		&i.Position,
 		&i.Type,
 		&i.Text,
 		&i.TimeLimitSec,
 		&i.Points,
-		&i.Category,
+		&i.RoundTitle,
 	)
 	return i, err
 }
@@ -217,57 +231,26 @@ func (q *Queries) ListOptionsByQuiz(ctx context.Context, quizID uuid.UUID) ([]An
 	return items, nil
 }
 
-const listQuestionCategories = `-- name: ListQuestionCategories :many
-SELECT DISTINCT category
-FROM questions
-WHERE category <> ''
-  AND ($1::text IS NULL OR category ILIKE '%' || $1 || '%')
-ORDER BY category
-LIMIT $2
-`
-
-type ListQuestionCategoriesParams struct {
-	Search   *string
-	RowLimit int32
-}
-
-func (q *Queries) ListQuestionCategories(ctx context.Context, arg ListQuestionCategoriesParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listQuestionCategories, arg.Search, arg.RowLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var category string
-		if err := rows.Scan(&category); err != nil {
-			return nil, err
-		}
-		items = append(items, category)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listQuestionsByQuiz = `-- name: ListQuestionsByQuiz :many
-SELECT id, quiz_id, position, type, text, time_limit_sec, points, category
-FROM questions
-WHERE quiz_id = $1
-  AND position > 0
-ORDER BY position
+SELECT q.id, q.quiz_id, q.round_id, q.position, q.type, q.text, q.time_limit_sec, q.points,
+       r.title AS round_title
+FROM questions q
+JOIN rounds r ON r.id = q.round_id
+WHERE q.quiz_id = $1
+  AND q.position > 0
+ORDER BY r.position, q.position
 `
 
 type ListQuestionsByQuizRow struct {
 	ID           uuid.UUID
 	QuizID       uuid.UUID
+	RoundID      uuid.UUID
 	Position     int32
 	Type         string
 	Text         string
 	TimeLimitSec int32
 	Points       int32
-	Category     string
+	RoundTitle   string
 }
 
 func (q *Queries) ListQuestionsByQuiz(ctx context.Context, quizID uuid.UUID) ([]ListQuestionsByQuizRow, error) {
@@ -282,12 +265,65 @@ func (q *Queries) ListQuestionsByQuiz(ctx context.Context, quizID uuid.UUID) ([]
 		if err := rows.Scan(
 			&i.ID,
 			&i.QuizID,
+			&i.RoundID,
 			&i.Position,
 			&i.Type,
 			&i.Text,
 			&i.TimeLimitSec,
 			&i.Points,
-			&i.Category,
+			&i.RoundTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listQuestionsByRound = `-- name: ListQuestionsByRound :many
+SELECT q.id, q.quiz_id, q.round_id, q.position, q.type, q.text, q.time_limit_sec, q.points,
+       r.title AS round_title
+FROM questions q
+JOIN rounds r ON r.id = q.round_id
+WHERE q.round_id = $1
+  AND q.position > 0
+ORDER BY q.position
+`
+
+type ListQuestionsByRoundRow struct {
+	ID           uuid.UUID
+	QuizID       uuid.UUID
+	RoundID      uuid.UUID
+	Position     int32
+	Type         string
+	Text         string
+	TimeLimitSec int32
+	Points       int32
+	RoundTitle   string
+}
+
+func (q *Queries) ListQuestionsByRound(ctx context.Context, roundID uuid.UUID) ([]ListQuestionsByRoundRow, error) {
+	rows, err := q.db.Query(ctx, listQuestionsByRound, roundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListQuestionsByRoundRow
+	for rows.Next() {
+		var i ListQuestionsByRoundRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.QuizID,
+			&i.RoundID,
+			&i.Position,
+			&i.Type,
+			&i.Text,
+			&i.TimeLimitSec,
+			&i.Points,
+			&i.RoundTitle,
 		); err != nil {
 			return nil, err
 		}
@@ -330,24 +366,24 @@ func (q *Queries) ListTextAnswersByQuiz(ctx context.Context, quizID uuid.UUID) (
 const negateQuestionPositions = `-- name: NegateQuestionPositions :exec
 UPDATE questions
 SET position = -position
-WHERE quiz_id = $1
+WHERE round_id = $1
   AND position > 0
 `
 
-func (q *Queries) NegateQuestionPositions(ctx context.Context, quizID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, negateQuestionPositions, quizID)
+func (q *Queries) NegateQuestionPositions(ctx context.Context, roundID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, negateQuestionPositions, roundID)
 	return err
 }
 
 const nextQuestionPosition = `-- name: NextQuestionPosition :one
 SELECT (COALESCE(MAX(position), 0) + 1)::int AS position
 FROM questions
-WHERE quiz_id = $1
+WHERE round_id = $1
   AND position > 0
 `
 
-func (q *Queries) NextQuestionPosition(ctx context.Context, quizID uuid.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, nextQuestionPosition, quizID)
+func (q *Queries) NextQuestionPosition(ctx context.Context, roundID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, nextQuestionPosition, roundID)
 	var position int32
 	err := row.Scan(&position)
 	return position, err
@@ -356,18 +392,18 @@ func (q *Queries) NextQuestionPosition(ctx context.Context, quizID uuid.UUID) (i
 const setQuestionPosition = `-- name: SetQuestionPosition :exec
 UPDATE questions
 SET position = $3
-WHERE quiz_id = $1
+WHERE round_id = $1
   AND id = $2
 `
 
 type SetQuestionPositionParams struct {
-	QuizID   uuid.UUID
+	RoundID  uuid.UUID
 	ID       uuid.UUID
 	Position int32
 }
 
 func (q *Queries) SetQuestionPosition(ctx context.Context, arg SetQuestionPositionParams) error {
-	_, err := q.db.Exec(ctx, setQuestionPosition, arg.QuizID, arg.ID, arg.Position)
+	_, err := q.db.Exec(ctx, setQuestionPosition, arg.RoundID, arg.ID, arg.Position)
 	return err
 }
 
@@ -376,10 +412,9 @@ UPDATE questions
 SET type = $2,
     text = $3,
     time_limit_sec = $4,
-    points = $5,
-    category = $6
+    points = $5
 WHERE id = $1
-RETURNING id, quiz_id, position, type, text, time_limit_sec, points, category
+RETURNING id, quiz_id, round_id, position, type, text, time_limit_sec, points
 `
 
 type UpdateQuestionParams struct {
@@ -388,18 +423,17 @@ type UpdateQuestionParams struct {
 	Text         string
 	TimeLimitSec int32
 	Points       int32
-	Category     string
 }
 
 type UpdateQuestionRow struct {
 	ID           uuid.UUID
 	QuizID       uuid.UUID
+	RoundID      uuid.UUID
 	Position     int32
 	Type         string
 	Text         string
 	TimeLimitSec int32
 	Points       int32
-	Category     string
 }
 
 func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) (UpdateQuestionRow, error) {
@@ -409,18 +443,17 @@ func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) 
 		arg.Text,
 		arg.TimeLimitSec,
 		arg.Points,
-		arg.Category,
 	)
 	var i UpdateQuestionRow
 	err := row.Scan(
 		&i.ID,
 		&i.QuizID,
+		&i.RoundID,
 		&i.Position,
 		&i.Type,
 		&i.Text,
 		&i.TimeLimitSec,
 		&i.Points,
-		&i.Category,
 	)
 	return i, err
 }

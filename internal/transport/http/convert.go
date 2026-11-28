@@ -89,12 +89,13 @@ func toQuestion(question entity.Question) openapi.Question {
 	out := openapi.Question{
 		Id:           openapi_types.UUID(question.ID),
 		QuizId:       openapi_types.UUID(question.QuizID),
+		RoundId:      openapi_types.UUID(question.RoundID),
+		RoundTitle:   question.RoundTitle,
 		Position:     question.Position,
 		Type:         openapi.QuestionType(question.Type),
 		Text:         question.Text,
 		TimeLimitSec: question.TimeLimitSec,
 		Points:       question.Points,
-		Category:     question.Category,
 		Options:      options,
 		TextAnswers:  answers,
 	}
@@ -121,6 +122,7 @@ func fromQuestionInput(input openapi.QuestionInput) entity.Question {
 		Text:         input.Text,
 		TimeLimitSec: input.TimeLimitSec,
 		Points:       input.Points,
+		RoundID:      uuidFrom(input.RoundId),
 	}
 
 	if input.Options != nil {
@@ -136,11 +138,27 @@ func fromQuestionInput(input openapi.QuestionInput) entity.Question {
 		question.TextAnswers = append(question.TextAnswers, (*input.TextAnswers)...)
 	}
 
-	if input.Category != nil {
-		question.Category = *input.Category
+	return question
+}
+
+func toRound(round entity.Round) openapi.Round {
+	return openapi.Round{
+		Id:             openapi_types.UUID(round.ID),
+		QuizId:         openapi_types.UUID(round.QuizID),
+		Title:          round.Title,
+		Position:       round.Position,
+		Mechanic:       openapi.RoundMechanic(round.Mechanic),
+		QuestionsCount: int64(round.QuestionsCount),
+	}
+}
+
+func toRounds(rounds []entity.Round) []openapi.Round {
+	out := make([]openapi.Round, 0, len(rounds))
+	for _, round := range rounds {
+		out = append(out, toRound(round))
 	}
 
-	return question
+	return out
 }
 
 func uuidFrom(id openapi_types.UUID) uuid.UUID {

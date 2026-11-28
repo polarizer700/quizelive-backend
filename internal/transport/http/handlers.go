@@ -401,7 +401,7 @@ func (s *Server) ReorderQuestions(ctx context.Context, request openapi.ReorderQu
 		ids = append(ids, uuidFrom(id))
 	}
 
-	questions, err := s.questions.Reorder(ctx, uuidFrom(request.QuizId), ids)
+	questions, err := s.questions.Reorder(ctx, uuidFrom(request.QuizId), uuidFrom(request.Body.RoundId), ids)
 	if err != nil {
 		return nil, err
 	}

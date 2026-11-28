@@ -18,8 +18,8 @@ FROM quizzes
 WHERE status = 'published'
   AND (cardinality($1::text[]) = 0 OR game_type = ANY($1::text[]))
   AND (cardinality($2::text[]) = 0 OR EXISTS (
-        SELECT 1 FROM questions qq
-        WHERE qq.quiz_id = quizzes.id AND qq.category = ANY($2::text[])
+        SELECT 1 FROM rounds rr
+        WHERE rr.quiz_id = quizzes.id AND rr.title = ANY($2::text[])
       ))
   AND ($3::text IS NULL OR title ILIKE '%' || $3 || '%' OR description ILIKE '%' || $3 || '%')
 `
@@ -44,8 +44,8 @@ WHERE ($1::uuid IS NULL OR owner_id = $1)
   AND (cardinality($2::text[]) = 0 OR status = ANY($2::text[]))
   AND (cardinality($3::text[]) = 0 OR game_type = ANY($3::text[]))
   AND (cardinality($4::text[]) = 0 OR EXISTS (
-        SELECT 1 FROM questions qq
-        WHERE qq.quiz_id = quizzes.id AND qq.category = ANY($4::text[])
+        SELECT 1 FROM rounds rr
+        WHERE rr.quiz_id = quizzes.id AND rr.title = ANY($4::text[])
       ))
   AND ($5::text IS NULL OR title ILIKE '%' || $5 || '%' OR description ILIKE '%' || $5 || '%')
 `
@@ -174,8 +174,8 @@ FROM quizzes q
 WHERE q.status = 'published'
   AND (cardinality($1::text[]) = 0 OR q.game_type = ANY($1::text[]))
   AND (cardinality($2::text[]) = 0 OR EXISTS (
-        SELECT 1 FROM questions qq
-        WHERE qq.quiz_id = q.id AND qq.category = ANY($2::text[])
+        SELECT 1 FROM rounds rr
+        WHERE rr.quiz_id = q.id AND rr.title = ANY($2::text[])
       ))
   AND ($3::text IS NULL OR q.title ILIKE '%' || $3 || '%' OR q.description ILIKE '%' || $3 || '%')
 ORDER BY q.created_at DESC
@@ -241,8 +241,8 @@ WHERE ($1::uuid IS NULL OR owner_id = $1)
   AND (cardinality($2::text[]) = 0 OR status = ANY($2::text[]))
   AND (cardinality($3::text[]) = 0 OR game_type = ANY($3::text[]))
   AND (cardinality($4::text[]) = 0 OR EXISTS (
-        SELECT 1 FROM questions qq
-        WHERE qq.quiz_id = quizzes.id AND qq.category = ANY($4::text[])
+        SELECT 1 FROM rounds rr
+        WHERE rr.quiz_id = quizzes.id AND rr.title = ANY($4::text[])
       ))
   AND ($5::text IS NULL OR title ILIKE '%' || $5 || '%' OR description ILIKE '%' || $5 || '%')
 ORDER BY updated_at DESC, id DESC

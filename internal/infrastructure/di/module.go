@@ -36,23 +36,33 @@ func Module() fx.Option {
 		fx.Provide(repository.NewRefreshTokenRepository),
 		fx.Provide(repository.NewQuizRepository),
 		fx.Provide(repository.NewQuestionRepository),
+		fx.Provide(repository.NewRoundRepository),
 		fx.Provide(repository.NewEmailVerificationRepository),
 		fx.Provide(repository.NewPasswordResetRepository),
+		fx.Provide(repository.NewStopWordRepository),
+		fx.Provide(repository.NewModerationRepository),
 		fx.Provide(asUserRepository),
 		fx.Provide(asRefreshTokenRepository),
 		fx.Provide(asEmailVerificationRepository),
 		fx.Provide(asPasswordResetRepository),
 		fx.Provide(asQuizRepository),
 		fx.Provide(asQuestionRepository),
+		fx.Provide(asRoundRepository),
+		fx.Provide(asStopWordRepository),
+		fx.Provide(asModerationRepository),
+		fx.Provide(asQuizScanner),
 		fx.Provide(asPasswordHasher),
 		fx.Provide(asTokenIssuer),
 		fx.Provide(newMailer),
 		fx.Provide(newMediaStore),
 		fx.Provide(newAuth),
 		fx.Provide(usecase.NewUsers),
+		fx.Provide(usecase.NewModeration),
 		fx.Provide(usecase.NewQuizzes),
 		fx.Provide(usecase.NewQuestions),
+		fx.Provide(usecase.NewRounds),
 		fx.Provide(newHTTPServer),
+		fx.Invoke(StartModerationCron),
 	)
 }
 
@@ -137,6 +147,18 @@ func asQuestionRepository(repo *repository.QuestionRepository) domainrepo.Questi
 	return repo
 }
 
+func asRoundRepository(repo *repository.RoundRepository) domainrepo.RoundRepository { return repo }
+
+func asStopWordRepository(repo *repository.StopWordRepository) domainrepo.StopWordRepository {
+	return repo
+}
+
+func asModerationRepository(repo *repository.ModerationRepository) domainrepo.ModerationRepository {
+	return repo
+}
+
+func asQuizScanner(moderation *usecase.Moderation) usecase.QuizScanner { return moderation }
+
 func asSessionRepository(repo *repository.SessionRepository) domainrepo.GameSessionRepository {
 	return repo
 }
@@ -153,6 +175,8 @@ func newHTTPServer(
 	users *usecase.Users,
 	quizzes *usecase.Quizzes,
 	questions *usecase.Questions,
+	rounds *usecase.Rounds,
+	moderation *usecase.Moderation,
 	tokens auth.TokenIssuer,
 ) *http.Server {
 	handler := adminhttp.NewServer(
@@ -160,6 +184,8 @@ func newHTTPServer(
 		users,
 		quizzes,
 		questions,
+		rounds,
+		moderation,
 		tokens,
 		cfg.CookieSecure,
 		cfg.CORSOrigins(),

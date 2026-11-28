@@ -25,6 +25,8 @@ type Server struct {
 	users        *usecase.Users
 	quizzes      *usecase.Quizzes
 	questions    *usecase.Questions
+	rounds       *usecase.Rounds
+	moderation   *usecase.Moderation
 	tokens       domainauth.TokenIssuer
 	cookieSecure bool
 	corsOrigins  []string
@@ -37,6 +39,8 @@ func NewServer(
 	users *usecase.Users,
 	quizzes *usecase.Quizzes,
 	questions *usecase.Questions,
+	rounds *usecase.Rounds,
+	moderation *usecase.Moderation,
 	tokens domainauth.TokenIssuer,
 	cookieSecure bool,
 	corsOrigins []string,
@@ -48,6 +52,8 @@ func NewServer(
 		users:        users,
 		quizzes:      quizzes,
 		questions:    questions,
+		rounds:       rounds,
+		moderation:   moderation,
 		tokens:       tokens,
 		cookieSecure: cookieSecure,
 		corsOrigins:  corsOrigins,
