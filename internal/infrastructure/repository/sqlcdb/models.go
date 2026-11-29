@@ -9,6 +9,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AnalyticsEvent struct {
+	ID            uuid.UUID
+	EventName     string
+	OccurredAt    pgtype.Timestamptz
+	ReceivedAt    pgtype.Timestamptz
+	AnonymousID   pgtype.UUID
+	VisitID       pgtype.UUID
+	UserID        pgtype.UUID
+	QuizID        pgtype.UUID
+	GameSessionID pgtype.UUID
+	Properties    []byte
+}
+
 type AnswerOption struct {
 	ID         uuid.UUID
 	QuestionID uuid.UUID
@@ -23,6 +36,28 @@ type EmailVerification struct {
 	TokenHash []byte
 	ExpiresAt pgtype.Timestamptz
 	UsedAt    pgtype.Timestamptz
+}
+
+type FunnelDaily struct {
+	CohortDate                   pgtype.Date
+	UtmSource                    interface{}
+	UtmMedium                    interface{}
+	UtmCampaign                  interface{}
+	Visits                       int64
+	Registrations                int64
+	VerifiedUsers                int64
+	QuizCreators                 int64
+	QuizReadyUsers               int64
+	SessionCreators              int64
+	GameStarters                 int64
+	GameFinishers                int64
+	Activated7d                  int64
+	VisitToRegistration          pgtype.Numeric
+	RegistrationToQuiz           pgtype.Numeric
+	QuizToGame                   pgtype.Numeric
+	VisitToGame                  pgtype.Numeric
+	RegistrationToActivation7d   pgtype.Numeric
+	MedianTimeToFirstGameSeconds float64
 }
 
 type GameResult struct {
@@ -138,4 +173,20 @@ type User struct {
 	Role            string
 	CreatedAt       pgtype.Timestamptz
 	EmailVerifiedAt pgtype.Timestamptz
+}
+
+type UserAttribution struct {
+	UserID          uuid.UUID
+	AnonymousID     pgtype.UUID
+	VisitID         pgtype.UUID
+	FirstVisitAt    pgtype.Timestamptz
+	RegisteredAt    pgtype.Timestamptz
+	UtmSource       string
+	UtmMedium       string
+	UtmCampaign     string
+	UtmTerm         string
+	UtmContent      string
+	ExternalClickID string
+	Referrer        string
+	LandingPage     string
 }

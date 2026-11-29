@@ -15,13 +15,14 @@ import (
 )
 
 type Quizzes struct {
-	quizzes repository.QuizRepository
-	issuer  auth.TokenIssuer
-	scanner QuizScanner
+	quizzes   repository.QuizRepository
+	issuer    auth.TokenIssuer
+	scanner   QuizScanner
+	analytics repository.AnalyticsRepository
 }
 
-func NewQuizzes(quizzes repository.QuizRepository, issuer auth.TokenIssuer, scanner QuizScanner) *Quizzes {
-	return &Quizzes{quizzes: quizzes, issuer: issuer, scanner: scanner}
+func NewQuizzes(quizzes repository.QuizRepository, issuer auth.TokenIssuer, scanner QuizScanner, analytics repository.AnalyticsRepository) *Quizzes {
+	return &Quizzes{quizzes: quizzes, issuer: issuer, scanner: scanner, analytics: analytics}
 }
 
 // rescanQuietly перепроверяет игру на стоп-слова после правки.
@@ -71,6 +72,11 @@ func (q *Quizzes) Create(ctx context.Context, title, description string, gameTyp
 		return entity.Quiz{}, err
 	}
 
+	recordAnalytics(ctx, q.analytics, entity.AnalyticsEvent{
+		Name:   "quiz_created",
+		UserID: &created.OwnerID,
+		QuizID: &created.ID,
+	})
 	q.rescanQuietly(ctx, created.ID)
 
 	return created, nil

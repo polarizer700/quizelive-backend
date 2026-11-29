@@ -31,6 +31,7 @@ type Auth struct {
 	tokens        repository.RefreshTokenRepository
 	verifications repository.EmailVerificationRepository
 	resets        repository.PasswordResetRepository
+	analytics     repository.AnalyticsRepository
 	hasher        auth.PasswordHasher
 	issuer        auth.TokenIssuer
 	mailer        auth.Mailer
@@ -46,6 +47,7 @@ func NewAuth(
 	tokens repository.RefreshTokenRepository,
 	verifications repository.EmailVerificationRepository,
 	resets repository.PasswordResetRepository,
+	analytics repository.AnalyticsRepository,
 	hasher auth.PasswordHasher,
 	issuer auth.TokenIssuer,
 	mailer auth.Mailer,
@@ -62,6 +64,7 @@ func NewAuth(
 		tokens:        tokens,
 		verifications: verifications,
 		resets:        resets,
+		analytics:     analytics,
 		hasher:        hasher,
 		issuer:        issuer,
 		mailer:        mailer,
@@ -108,7 +111,7 @@ func (a *Auth) Login(ctx context.Context, emailRaw, password string) (Session, e
 	return a.startSession(ctx, user)
 }
 
-func (a *Auth) Register(ctx context.Context, emailRaw, password string) error {
+func (a *Auth) Register(ctx context.Context, emailRaw, password string, visitID *uuid.UUID) error {
 	email, err := entity.NormalizeEmail(emailRaw)
 	if err != nil {
 		return err
@@ -124,9 +127,11 @@ func (a *Auth) Register(ctx context.Context, emailRaw, password string) error {
 	}
 
 	user, err := a.users.GetByEmail(ctx, email)
+	created := false
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		user, err = a.users.Create(ctx, email, hash, entity.RoleEditor, nil)
+		created = err == nil
 	case err != nil:
 		return err
 	case user.EmailVerifiedAt != nil:
@@ -138,6 +143,12 @@ func (a *Auth) Register(ctx context.Context, emailRaw, password string) error {
 
 	if err != nil {
 		return err
+	}
+
+	if created && a.analytics != nil {
+		if err = a.analytics.RegisterUser(ctx, user.ID, visitID, a.now()); err != nil {
+			slog.Error("analytics registration failed", "category", "analytics", "user_id", user.ID, "error", err)
+		}
 	}
 
 	if err = a.sendVerificationEmail(ctx, user.ID, email); err != nil {
@@ -174,7 +185,8 @@ func (a *Auth) VerifyEmail(ctx context.Context, rawToken string) error {
 		return domain.FieldErrorf("token", "invalid", "token is invalid or expired")
 	}
 
-	if _, err := a.verifications.Consume(ctx, hashRefresh(rawToken), a.now()); err != nil {
+	userID, err := a.verifications.Consume(ctx, hashRefresh(rawToken), a.now())
+	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.FieldErrorf("token", "invalid", "token is invalid or expired")
 		}
@@ -182,6 +194,8 @@ func (a *Auth) VerifyEmail(ctx context.Context, rawToken string) error {
 		return err
 	}
 
+	userIDCopy := userID
+	recordAnalytics(ctx, a.analytics, entity.AnalyticsEvent{Name: "email_verified", UserID: &userIDCopy})
 	return nil
 }
 

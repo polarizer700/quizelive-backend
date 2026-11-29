@@ -59,11 +59,41 @@ func (s *Server) Register(ctx context.Context, request openapi.RegisterRequestOb
 		return nil, errInvalidBody()
 	}
 
-	if err := s.auth.Register(ctx, string(request.Body.Email), request.Body.Password); err != nil {
+	if err := s.auth.Register(ctx, string(request.Body.Email), request.Body.Password, request.Body.VisitId); err != nil {
 		return nil, err
 	}
 
 	return openapi.Register204Response{}, nil
+}
+
+func (s *Server) TrackAnalyticsEvent(ctx context.Context, request openapi.TrackAnalyticsEventRequestObject) (openapi.TrackAnalyticsEventResponseObject, error) {
+	if request.Body == nil {
+		return nil, errInvalidBody()
+	}
+
+	body := request.Body
+	properties := map[string]string{
+		"landing_page":      analyticsString(body.LandingPage),
+		"referrer":          analyticsString(body.Referrer),
+		"utm_source":        analyticsString(body.UtmSource),
+		"utm_medium":        analyticsString(body.UtmMedium),
+		"utm_campaign":      analyticsString(body.UtmCampaign),
+		"utm_term":          analyticsString(body.UtmTerm),
+		"utm_content":       analyticsString(body.UtmContent),
+		"external_click_id": analyticsString(body.ExternalClickId),
+	}
+	if err := s.analytics.TrackPublic(ctx, body.EventId, string(body.EventName), body.AnonymousId, body.VisitId, properties); err != nil {
+		return nil, err
+	}
+
+	return openapi.TrackAnalyticsEvent204Response{}, nil
+}
+
+func analyticsString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 func (s *Server) VerifyEmail(ctx context.Context, request openapi.VerifyEmailRequestObject) (openapi.VerifyEmailResponseObject, error) {

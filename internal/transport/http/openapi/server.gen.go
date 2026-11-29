@@ -20,6 +20,12 @@ const (
 	BearerAuthScopes = "bearerAuth.Scopes"
 )
 
+// Defines values for AnalyticsEventRequestEventName.
+const (
+	LandingView      AnalyticsEventRequestEventName = "landing_view"
+	SignupCtaClicked AnalyticsEventRequestEventName = "signup_cta_clicked"
+)
+
 // Defines values for ModerationField.
 const (
 	OptionText       ModerationField = "option_text"
@@ -77,6 +83,25 @@ const (
 	Editor UserRole = "editor"
 	Host   UserRole = "host"
 )
+
+// AnalyticsEventRequest defines model for AnalyticsEventRequest.
+type AnalyticsEventRequest struct {
+	AnonymousId     openapi_types.UUID             `json:"anonymous_id"`
+	EventId         openapi_types.UUID             `json:"event_id"`
+	EventName       AnalyticsEventRequestEventName `json:"event_name"`
+	ExternalClickId *string                        `json:"external_click_id,omitempty"`
+	LandingPage     *string                        `json:"landing_page,omitempty"`
+	Referrer        *string                        `json:"referrer,omitempty"`
+	UtmCampaign     *string                        `json:"utm_campaign,omitempty"`
+	UtmContent      *string                        `json:"utm_content,omitempty"`
+	UtmMedium       *string                        `json:"utm_medium,omitempty"`
+	UtmSource       *string                        `json:"utm_source,omitempty"`
+	UtmTerm         *string                        `json:"utm_term,omitempty"`
+	VisitId         openapi_types.UUID             `json:"visit_id"`
+}
+
+// AnalyticsEventRequestEventName defines model for AnalyticsEventRequest.EventName.
+type AnalyticsEventRequestEventName string
 
 // AnswerOption defines model for AnswerOption.
 type AnswerOption struct {
@@ -355,6 +380,7 @@ type QuizStatus string
 type RegisterRequest struct {
 	Email    openapi_types.Email `json:"email"`
 	Password string              `json:"password"`
+	VisitId  *openapi_types.UUID `json:"visit_id,omitempty"`
 }
 
 // ReorderQuestionsRequest defines model for ReorderQuestionsRequest.
@@ -581,6 +607,9 @@ type ListUsersParams struct {
 	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// TrackAnalyticsEventJSONRequestBody defines body for TrackAnalyticsEvent for application/json ContentType.
+type TrackAnalyticsEventJSONRequestBody = AnalyticsEventRequest
+
 // ForgotPasswordJSONRequestBody defines body for ForgotPassword for application/json ContentType.
 type ForgotPasswordJSONRequestBody = ForgotPasswordRequest
 
@@ -634,6 +663,9 @@ type UpdateUserJSONRequestBody = UpdateUserRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+
+	// (POST /api/v1/analytics/events)
+	TrackAnalyticsEvent(w http.ResponseWriter, r *http.Request)
 
 	// (POST /api/v1/auth/forgot-password)
 	ForgotPassword(w http.ResponseWriter, r *http.Request)
@@ -765,6 +797,11 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 
 type Unimplemented struct{}
+
+// (POST /api/v1/analytics/events)
+func (_ Unimplemented) TrackAnalyticsEvent(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // (POST /api/v1/auth/forgot-password)
 func (_ Unimplemented) ForgotPassword(w http.ResponseWriter, r *http.Request) {
@@ -984,6 +1021,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// TrackAnalyticsEvent operation middleware
+func (siw *ServerInterfaceWrapper) TrackAnalyticsEvent(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TrackAnalyticsEvent(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ForgotPassword operation middleware
 func (siw *ServerInterfaceWrapper) ForgotPassword(w http.ResponseWriter, r *http.Request) {
@@ -2414,6 +2465,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/analytics/events", wrapper.TrackAnalyticsEvent)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/auth/forgot-password", wrapper.ForgotPassword)
 	})
 	r.Group(func(r chi.Router) {
@@ -2552,6 +2606,39 @@ type ForbiddenJSONResponse ErrorBody
 type NotFoundJSONResponse ErrorBody
 
 type UnauthorizedJSONResponse ErrorBody
+
+type TrackAnalyticsEventRequestObject struct {
+	Body *TrackAnalyticsEventJSONRequestBody
+}
+
+type TrackAnalyticsEventResponseObject interface {
+	VisitTrackAnalyticsEventResponse(w http.ResponseWriter) error
+}
+
+type TrackAnalyticsEvent204Response struct {
+}
+
+func (response TrackAnalyticsEvent204Response) VisitTrackAnalyticsEventResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type TrackAnalyticsEvent400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response TrackAnalyticsEvent400JSONResponse) VisitTrackAnalyticsEventResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type TrackAnalyticsEvent429Response struct {
+}
+
+func (response TrackAnalyticsEvent429Response) VisitTrackAnalyticsEventResponse(w http.ResponseWriter) error {
+	w.WriteHeader(429)
+	return nil
+}
 
 type ForgotPasswordRequestObject struct {
 	Body *ForgotPasswordJSONRequestBody
@@ -4258,6 +4345,9 @@ func (response UpdateUser409JSONResponse) VisitUpdateUserResponse(w http.Respons
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
+	// (POST /api/v1/analytics/events)
+	TrackAnalyticsEvent(ctx context.Context, request TrackAnalyticsEventRequestObject) (TrackAnalyticsEventResponseObject, error)
+
 	// (POST /api/v1/auth/forgot-password)
 	ForgotPassword(ctx context.Context, request ForgotPasswordRequestObject) (ForgotPasswordResponseObject, error)
 
@@ -4412,6 +4502,37 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// TrackAnalyticsEvent operation middleware
+func (sh *strictHandler) TrackAnalyticsEvent(w http.ResponseWriter, r *http.Request) {
+	var request TrackAnalyticsEventRequestObject
+
+	var body TrackAnalyticsEventJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TrackAnalyticsEvent(ctx, request.(TrackAnalyticsEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TrackAnalyticsEvent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TrackAnalyticsEventResponseObject); ok {
+		if err := validResponse.VisitTrackAnalyticsEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ForgotPassword operation middleware

@@ -33,6 +33,7 @@ func Module() fx.Option {
 		fx.Provide(infraauth.NewHasher),
 		fx.Provide(infraauth.NewTokenManager),
 		fx.Provide(repository.NewUserRepository),
+		fx.Provide(repository.NewAnalyticsRepository),
 		fx.Provide(repository.NewRefreshTokenRepository),
 		fx.Provide(repository.NewQuizRepository),
 		fx.Provide(repository.NewQuestionRepository),
@@ -43,6 +44,7 @@ func Module() fx.Option {
 		fx.Provide(repository.NewModerationRepository),
 		fx.Provide(repository.NewNotificationRepository),
 		fx.Provide(asUserRepository),
+		fx.Provide(asAnalyticsRepository),
 		fx.Provide(asRefreshTokenRepository),
 		fx.Provide(asEmailVerificationRepository),
 		fx.Provide(asPasswordResetRepository),
@@ -58,6 +60,7 @@ func Module() fx.Option {
 		fx.Provide(newMailer),
 		fx.Provide(newMediaStore),
 		fx.Provide(newAuth),
+		fx.Provide(usecase.NewAnalytics),
 		fx.Provide(usecase.NewUsers),
 		fx.Provide(usecase.NewModeration),
 		fx.Provide(usecase.NewNotifications),
@@ -110,12 +113,13 @@ func newAuth(
 	tokens domainrepo.RefreshTokenRepository,
 	verifications domainrepo.EmailVerificationRepository,
 	resets domainrepo.PasswordResetRepository,
+	analytics domainrepo.AnalyticsRepository,
 	hasher auth.PasswordHasher,
 	issuer auth.TokenIssuer,
 	mailer auth.Mailer,
 	cfg *config.Config,
 ) *usecase.Auth {
-	return usecase.NewAuth(users, tokens, verifications, resets, hasher, issuer, mailer, cfg.RefreshTTL, cfg.VerifyTTL, cfg.PublicAppURL)
+	return usecase.NewAuth(users, tokens, verifications, resets, analytics, hasher, issuer, mailer, cfg.RefreshTTL, cfg.VerifyTTL, cfg.PublicAppURL)
 }
 
 func newMailer(cfg *config.Config) auth.Mailer {
@@ -131,6 +135,10 @@ func newMediaStore(cfg *config.Config) (media.Store, error) {
 }
 
 func asUserRepository(repo *repository.UserRepository) domainrepo.UserRepository { return repo }
+
+func asAnalyticsRepository(repo *repository.AnalyticsRepository) domainrepo.AnalyticsRepository {
+	return repo
+}
 
 func asRefreshTokenRepository(repo *repository.RefreshTokenRepository) domainrepo.RefreshTokenRepository {
 	return repo
@@ -185,6 +193,7 @@ func newHTTPServer(
 	rounds *usecase.Rounds,
 	moderation *usecase.Moderation,
 	notifications *usecase.Notifications,
+	analytics *usecase.Analytics,
 	tokens auth.TokenIssuer,
 ) *http.Server {
 	handler := adminhttp.NewServer(
@@ -195,6 +204,7 @@ func newHTTPServer(
 		rounds,
 		moderation,
 		notifications,
+		analytics,
 		tokens,
 		cfg.CookieSecure,
 		cfg.CORSOrigins(),

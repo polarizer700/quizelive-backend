@@ -80,13 +80,14 @@ type Command struct {
 
 // Delivery описывает, кому отправить кадр. All значит всем текущим сокетам комнаты.
 type Delivery struct {
-	All      bool
-	ConnID   string
-	Msg      Envelope
-	ArmTimer bool
-	Disarm   bool
-	Deadline time.Time
-	Finished []Result
+	All       bool
+	ConnID    string
+	Msg       Envelope
+	ArmTimer  bool
+	Disarm    bool
+	Deadline  time.Time
+	StartedAt time.Time
+	Finished  []Result
 }
 
 type player struct {
@@ -306,7 +307,9 @@ func (r *Room) start(cmd Command) []Delivery {
 		return []Delivery{{ConnID: cmd.ConnID, Msg: errorEnvelope("QUIZ_EMPTY", "в викторине нет вопросов")}}
 	}
 
-	return r.openQuestion(cmd.Now)
+	out := r.openQuestion(cmd.Now)
+	out[0].StartedAt = cmd.Now
+	return out
 }
 
 func (r *Room) answer(cmd Command) []Delivery {

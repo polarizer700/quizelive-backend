@@ -191,6 +191,7 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 		repository.NewNotificationRepository(pool),
 		repository.NewQuizRepository(pool),
 	)
+	analytics := repository.NewAnalyticsRepository(pool)
 
 	return adminhttp.NewServer(
 		usecase.NewAuth(
@@ -198,6 +199,7 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 			repository.NewRefreshTokenRepository(pool),
 			repository.NewEmailVerificationRepository(pool),
 			repository.NewPasswordResetRepository(pool),
+			analytics,
 			hasher,
 			tokens,
 			mail.NewLogSender(),
@@ -206,13 +208,14 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 			"http://localhost:5173",
 		),
 		users,
-		usecase.NewQuizzes(repository.NewQuizRepository(pool), tokens, moderation),
+		usecase.NewQuizzes(repository.NewQuizRepository(pool), tokens, moderation, analytics),
 		usecase.NewQuestions(
 			repository.NewQuizRepository(pool),
 			repository.NewQuestionRepository(pool),
 			repository.NewRoundRepository(pool),
 			mustDiskStore(t),
 			moderation,
+			analytics,
 		),
 		usecase.NewRounds(
 			repository.NewQuizRepository(pool),
@@ -223,6 +226,7 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 		),
 		moderation,
 		usecase.NewNotifications(repository.NewNotificationRepository(pool)),
+		usecase.NewAnalytics(analytics),
 		tokens,
 		false,
 		[]string{"http://localhost"},

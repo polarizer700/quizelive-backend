@@ -77,6 +77,11 @@ type QuizRepository interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
+type AnalyticsRepository interface {
+	Record(ctx context.Context, event entity.AnalyticsEvent) error
+	RegisterUser(ctx context.Context, userID uuid.UUID, visitID *uuid.UUID, registeredAt time.Time) error
+}
+
 type GameResult struct {
 	Nickname string
 	Score    int
@@ -139,6 +144,8 @@ type ModerationRepository interface {
 
 type GameSessionRepository interface {
 	Create(ctx context.Context, quizID, hostID uuid.UUID, code string) (uuid.UUID, error)
+	Start(ctx context.Context, sessionID uuid.UUID, startedAt time.Time) error
+	PlayerJoined(ctx context.Context, sessionID uuid.UUID, playerID string, joinedAt time.Time) error
 	Finish(ctx context.Context, sessionID uuid.UUID, finishedAt time.Time, results []GameResult) error
 }
 

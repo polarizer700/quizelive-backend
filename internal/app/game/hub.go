@@ -203,6 +203,12 @@ func (h *Hub) run(box *mailbox, room *game.Room) {
 			}
 
 			emit(subs, delivery)
+			if !delivery.StartedAt.IsZero() {
+				h.startSession(room, delivery.StartedAt)
+			}
+			if delivery.Msg.PlayerJoined != nil {
+				h.playerJoined(room, delivery.Msg.PlayerJoined.Player.ID)
+			}
 			if delivery.Finished != nil {
 				h.mu.Lock()
 				box.finished = true
@@ -255,6 +261,24 @@ func emit(subs map[string]Subscriber, delivery game.Delivery) {
 
 	if sub := subs[delivery.ConnID]; sub != nil {
 		sub.Send(delivery.Msg)
+	}
+}
+
+func (h *Hub) startSession(room *game.Room, startedAt time.Time) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err := h.sessions.Start(ctx, room.SessionID, startedAt); err != nil {
+		slog.Error("save game start", "category", "game", "code", room.Code, "error", err)
+	}
+}
+
+func (h *Hub) playerJoined(room *game.Room, playerID string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if err := h.sessions.PlayerJoined(ctx, room.SessionID, playerID, time.Now()); err != nil {
+		slog.Error("save player join", "category", "game", "code", room.Code, "error", err)
 	}
 }
 

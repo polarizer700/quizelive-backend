@@ -22,12 +22,17 @@ func TestRegisterThenVerify(t *testing.T) {
 	users := &fakeUsers{byEmail: map[string]entity.User{}, byID: map[uuid.UUID]entity.User{}}
 	verifications := &fakeVerifications{users: users}
 	mailbox := &fakeMailer{}
-	authn := NewAuth(users, &fakeTokens{}, verifications, &fakeResets{}, fakeHasher{}, fakeIssuer{}, mailbox, time.Hour, time.Hour, "http://localhost:5173")
+	analytics := &fakeAnalytics{}
+	authn := NewAuth(users, &fakeTokens{}, verifications, &fakeResets{}, analytics, fakeHasher{}, fakeIssuer{}, mailbox, time.Hour, time.Hour, "http://localhost:5173")
 	now := time.Unix(1_700_000_000, 0)
 	authn.now = func() time.Time { return now }
 
-	if err := authn.Register(context.Background(), "Editor@QuizeLive.test", "Password123"); err != nil {
+	visitID := uuid.New()
+	if err := authn.Register(context.Background(), "Editor@QuizeLive.test", "Password123", &visitID); err != nil {
 		t.Fatal(err)
+	}
+	if len(analytics.registrations) != 1 || analytics.registrations[0] != visitID {
+		t.Fatalf("registration attribution was not recorded: %+v", analytics.registrations)
 	}
 
 	if _, err := authn.Login(context.Background(), "editor@quizelive.test", "Password123"); !errors.As(err, new(*domain.EmailUnverifiedError)) {
@@ -42,6 +47,9 @@ func TestRegisterThenVerify(t *testing.T) {
 
 	if err := authn.VerifyEmail(context.Background(), token); err != nil {
 		t.Fatal(err)
+	}
+	if len(analytics.events) != 1 || analytics.events[0].Name != "email_verified" {
+		t.Fatalf("email verification was not recorded: %+v", analytics.events)
 	}
 
 	if _, err := authn.Login(context.Background(), "editor@quizelive.test", "Password123"); err != nil {
@@ -62,7 +70,7 @@ func TestRefreshReusesRevokedToken(t *testing.T) {
 	}
 	store := &fakeTokens{}
 	users := &fakeUsers{byEmail: map[string]entity.User{user.Email: user}, byID: map[uuid.UUID]entity.User{user.ID: user}}
-	authn := NewAuth(users, store, &fakeVerifications{}, &fakeResets{}, fakeHasher{}, fakeIssuer{}, &fakeMailer{}, time.Hour, time.Hour, "http://localhost:5173")
+	authn := NewAuth(users, store, &fakeVerifications{}, &fakeResets{}, nil, fakeHasher{}, fakeIssuer{}, &fakeMailer{}, time.Hour, time.Hour, "http://localhost:5173")
 	authn.now = func() time.Time { return time.Unix(1_700_000_000, 0) }
 
 	session, err := authn.Login(context.Background(), user.Email, "password123")
@@ -86,6 +94,23 @@ func TestRefreshReusesRevokedToken(t *testing.T) {
 	if rotated.AccessToken == "" || rotated.User.PasswordHash != "" {
 		t.Fatalf("rotated session leaked or empty: %+v", rotated)
 	}
+}
+
+type fakeAnalytics struct {
+	registrations []uuid.UUID
+	events        []entity.AnalyticsEvent
+}
+
+func (f *fakeAnalytics) Record(_ context.Context, event entity.AnalyticsEvent) error {
+	f.events = append(f.events, event)
+	return nil
+}
+
+func (f *fakeAnalytics) RegisterUser(_ context.Context, _ uuid.UUID, visitID *uuid.UUID, _ time.Time) error {
+	if visitID != nil {
+		f.registrations = append(f.registrations, *visitID)
+	}
+	return nil
 }
 
 type fakeHasher struct{}
@@ -308,7 +333,7 @@ func TestPasswordResetFlow(t *testing.T) {
 	resets := &fakeResets{}
 	mailbox := &fakeMailer{}
 	tokens := &fakeTokens{}
-	authn := NewAuth(users, tokens, &fakeVerifications{}, resets, fakeHasher{}, fakeIssuer{}, mailbox, time.Hour, time.Hour, "http://localhost:5173")
+	authn := NewAuth(users, tokens, &fakeVerifications{}, resets, nil, fakeHasher{}, fakeIssuer{}, mailbox, time.Hour, time.Hour, "http://localhost:5173")
 	now := time.Unix(1_700_000_100, 0)
 	authn.now = func() time.Time { return now }
 

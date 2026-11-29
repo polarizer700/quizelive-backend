@@ -28,6 +28,7 @@ type Server struct {
 	rounds        *usecase.Rounds
 	moderation    *usecase.Moderation
 	notifications *usecase.Notifications
+	analytics     *usecase.Analytics
 	tokens        domainauth.TokenIssuer
 	cookieSecure  bool
 	corsOrigins   []string
@@ -43,6 +44,7 @@ func NewServer(
 	rounds *usecase.Rounds,
 	moderation *usecase.Moderation,
 	notifications *usecase.Notifications,
+	analytics *usecase.Analytics,
 	tokens domainauth.TokenIssuer,
 	cookieSecure bool,
 	corsOrigins []string,
@@ -57,6 +59,7 @@ func NewServer(
 		rounds:        rounds,
 		moderation:    moderation,
 		notifications: notifications,
+		analytics:     analytics,
 		tokens:        tokens,
 		cookieSecure:  cookieSecure,
 		corsOrigins:   corsOrigins,
@@ -141,7 +144,7 @@ func isPublic(r *http.Request) bool {
 	}
 
 	switch r.URL.Path {
-	case "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password":
+	case "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password", "/api/v1/analytics/events":
 		return true
 	default:
 		return false
@@ -161,8 +164,14 @@ func limitBody(next http.Handler) http.Handler {
 
 func rateLimitAuth(next http.Handler) http.Handler {
 	limited := httprate.LimitBy(10, time.Minute, clientIPKey)(next)
+	limitedAnalytics := httprate.LimitBy(120, time.Minute, clientIPKey)(next)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/analytics/events" {
+			limitedAnalytics.ServeHTTP(w, r)
+			return
+		}
+
 		switch r.URL.Path {
 		case "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password":
 			limited.ServeHTTP(w, r)

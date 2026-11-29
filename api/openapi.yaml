@@ -111,6 +111,23 @@ paths:
           description: Пароль обновлён
         "400":
           $ref: "#/components/responses/BadRequest"
+  /api/v1/analytics/events:
+    post:
+      operationId: trackAnalyticsEvent
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyticsEventRequest"
+      responses:
+        "204":
+          description: Событие сохранено
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          description: Слишком много событий
   /api/v1/users:
     get:
       operationId: listUsers
@@ -1107,6 +1124,49 @@ components:
           type: string
           minLength: 8
           maxLength: 200
+        visit_id:
+          type: string
+          format: uuid
+    AnalyticsEventRequest:
+      type: object
+      required: [event_id, event_name, anonymous_id, visit_id]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        event_name:
+          type: string
+          enum: [landing_view, signup_cta_clicked]
+        anonymous_id:
+          type: string
+          format: uuid
+        visit_id:
+          type: string
+          format: uuid
+        landing_page:
+          type: string
+          maxLength: 2048
+        referrer:
+          type: string
+          maxLength: 2048
+        utm_source:
+          type: string
+          maxLength: 200
+        utm_medium:
+          type: string
+          maxLength: 200
+        utm_campaign:
+          type: string
+          maxLength: 200
+        utm_term:
+          type: string
+          maxLength: 200
+        utm_content:
+          type: string
+          maxLength: 200
+        external_click_id:
+          type: string
+          maxLength: 500
     VerifyEmailRequest:
       type: object
       required: [token]

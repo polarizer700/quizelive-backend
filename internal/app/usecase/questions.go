@@ -24,10 +24,11 @@ type Questions struct {
 	rounds    repository.RoundRepository
 	media     media.Store
 	scanner   QuizScanner
+	analytics repository.AnalyticsRepository
 }
 
-func NewQuestions(quizzes repository.QuizRepository, questions repository.QuestionRepository, rounds repository.RoundRepository, store media.Store, scanner QuizScanner) *Questions {
-	return &Questions{quizzes: quizzes, questions: questions, rounds: rounds, media: store, scanner: scanner}
+func NewQuestions(quizzes repository.QuizRepository, questions repository.QuestionRepository, rounds repository.RoundRepository, store media.Store, scanner QuizScanner, analytics repository.AnalyticsRepository) *Questions {
+	return &Questions{quizzes: quizzes, questions: questions, rounds: rounds, media: store, scanner: scanner, analytics: analytics}
 }
 
 // rescanQuietly перепроверяет игру на стоп-слова после правки вопроса.
@@ -104,6 +105,15 @@ func (s *Questions) Create(ctx context.Context, quizID uuid.UUID, input entity.Q
 		return entity.Question{}, err
 	}
 
+	actor, err := identity.Require(ctx)
+	if err != nil {
+		return entity.Question{}, err
+	}
+	recordAnalytics(ctx, s.analytics, entity.AnalyticsEvent{
+		Name:   "quiz_ready",
+		UserID: &actor.UserID,
+		QuizID: &quizID,
+	})
 	question.RoundTitle = round.Title
 
 	s.rescanQuietly(ctx, quizID)
