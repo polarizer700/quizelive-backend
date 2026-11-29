@@ -115,14 +115,16 @@ func TestModerationFlow(t *testing.T) {
 		t.Fatalf("create question status %d", status)
 	}
 
+	// Слово, которого нет в сиде миграций 00009/00010, — иначе fresh-БД с сидом
+	// отвечает 409 ещё до проверки нормализации.
 	var word struct {
 		ID   string `json:"id"`
 		Word string `json:"word"`
 	}
 	status = doJSON(t, client, http.MethodPost, httpServer.URL+"/api/v1/moderation/stop-words", login.AccessToken, map[string]string{
-		"word": "  НаРкОтики ",
+		"word": "  ТеСтОсЛоВо ",
 	}, &word)
-	if status != http.StatusCreated || word.Word != "наркотики" {
+	if status != http.StatusCreated || word.Word != "тестослово" {
 		t.Fatalf("create stop word status %d word %q", status, word.Word)
 	}
 
@@ -136,7 +138,7 @@ func TestModerationFlow(t *testing.T) {
 
 	// Дубликат слова — конфликт.
 	status = doJSON(t, client, http.MethodPost, httpServer.URL+"/api/v1/moderation/stop-words", login.AccessToken, map[string]string{
-		"word": "наркотики",
+		"word": "тестослово",
 	}, nil)
 	if status != http.StatusConflict {
 		t.Fatalf("duplicate stop word status %d", status)
