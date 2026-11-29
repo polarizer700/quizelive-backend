@@ -289,6 +289,7 @@ type PublicGameList struct {
 
 // Question defines model for Question.
 type Question struct {
+	AudioUrl *string            `json:"audio_url,omitempty"`
 	Id       openapi_types.UUID `json:"id"`
 	ImageUrl *string            `json:"image_url,omitempty"`
 	Options  []AnswerOption     `json:"options"`

@@ -127,6 +127,7 @@ func (l *Loader) snapshot(rows []entity.Question) []game.Question {
 			Options:  options,
 			Answers:  append([]string(nil), row.TextAnswers...),
 			ImageURL: mediaURL(l.mediaPublicURL, row.ImageKey, row.ImageURL),
+			AudioURL: mediaURL(l.mediaPublicURL, row.AudioKey, row.AudioURL),
 		})
 	}
 

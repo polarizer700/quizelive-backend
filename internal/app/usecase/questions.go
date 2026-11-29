@@ -17,6 +17,7 @@ import (
 )
 
 const maxQuestionImageBytes = 5 << 20
+const maxQuestionAudioBytes = 20 << 20
 
 type Questions struct {
 	quizzes   repository.QuizRepository
@@ -145,6 +146,10 @@ func (s *Questions) Update(ctx context.Context, quizID, questionID uuid.UUID, in
 	prepared.ImageContentType = current.ImageContentType
 	prepared.ImageSizeBytes = current.ImageSizeBytes
 	prepared.ImageURL = current.ImageURL
+	prepared.AudioKey = current.AudioKey
+	prepared.AudioContentType = current.AudioContentType
+	prepared.AudioSizeBytes = current.AudioSizeBytes
+	prepared.AudioURL = current.AudioURL
 
 	question, err := s.questions.Update(ctx, prepared)
 	if err != nil {
@@ -209,6 +214,59 @@ func (s *Questions) DeleteImage(ctx context.Context, quizID, questionID uuid.UUI
 	return s.withURL(question), nil
 }
 
+func (s *Questions) UploadAudio(ctx context.Context, quizID, questionID uuid.UUID, contentType string, body io.Reader, size int64) (entity.Question, error) {
+	if _, _, err := s.ensureEdit(ctx, quizID); err != nil {
+		return entity.Question{}, err
+	}
+
+	contentType = strings.ToLower(strings.TrimSpace(contentType))
+	ext, ok := audioExt(contentType)
+	if !ok {
+		return entity.Question{}, domain.FieldErrorf("file", "invalid", "audio must be mp3, m4a, ogg or wav")
+	}
+	if size <= 0 || size > maxQuestionAudioBytes {
+		return entity.Question{}, domain.FieldErrorf("file", "invalid", "audio must be up to 20 MB")
+	}
+
+	current, err := s.questions.Get(ctx, quizID, questionID)
+	if err != nil {
+		return entity.Question{}, err
+	}
+
+	key := path.Join("questions", quizID.String(), questionID.String()+"-audio."+ext)
+	if err = s.media.Put(ctx, key, contentType, body, size); err != nil {
+		return entity.Question{}, err
+	}
+
+	question, err := s.questions.SetAudio(ctx, quizID, questionID, key, contentType, size)
+	if err != nil {
+		_ = s.media.Delete(ctx, key)
+		return entity.Question{}, err
+	}
+
+	if current.AudioKey != "" && current.AudioKey != key {
+		_ = s.media.Delete(ctx, current.AudioKey)
+	}
+
+	return s.withURL(question), nil
+}
+
+func (s *Questions) DeleteAudio(ctx context.Context, quizID, questionID uuid.UUID) (entity.Question, error) {
+	if _, _, err := s.ensureEdit(ctx, quizID); err != nil {
+		return entity.Question{}, err
+	}
+
+	question, oldKey, err := s.questions.ClearAudio(ctx, quizID, questionID)
+	if err != nil {
+		return entity.Question{}, err
+	}
+	if oldKey != "" {
+		_ = s.media.Delete(ctx, oldKey)
+	}
+
+	return s.withURL(question), nil
+}
+
 func (s *Questions) Delete(ctx context.Context, quizID, questionID uuid.UUID) error {
 	if _, _, err := s.ensureEdit(ctx, quizID); err != nil {
 		return err
@@ -224,6 +282,9 @@ func (s *Questions) Delete(ctx context.Context, quizID, questionID uuid.UUID) er
 	}
 	if current.ImageKey != "" {
 		_ = s.media.Delete(ctx, current.ImageKey)
+	}
+	if current.AudioKey != "" {
+		_ = s.media.Delete(ctx, current.AudioKey)
 	}
 
 	return nil
@@ -241,6 +302,9 @@ func (s *Questions) withURLs(rows []entity.Question) []entity.Question {
 func (s *Questions) withURL(question entity.Question) entity.Question {
 	if question.ImageKey != "" && s.media != nil {
 		question.ImageURL = s.media.URL(question.ImageKey)
+	}
+	if question.AudioKey != "" && s.media != nil {
+		question.AudioURL = s.media.URL(question.AudioKey)
 	}
 
 	return question
@@ -267,6 +331,36 @@ func ImageContentType(filename string) string {
 		return "image/png"
 	case ".webp":
 		return "image/webp"
+	default:
+		return ""
+	}
+}
+
+func audioExt(contentType string) (string, bool) {
+	switch contentType {
+	case "audio/mpeg":
+		return "mp3", true
+	case "audio/mp4":
+		return "m4a", true
+	case "audio/ogg":
+		return "ogg", true
+	case "audio/wav":
+		return "wav", true
+	default:
+		return "", false
+	}
+}
+
+func AudioContentType(filename string) string {
+	switch strings.ToLower(path.Ext(filename)) {
+	case ".mp3":
+		return "audio/mpeg"
+	case ".m4a":
+		return "audio/mp4"
+	case ".ogg":
+		return "audio/ogg"
+	case ".wav":
+		return "audio/wav"
 	default:
 		return ""
 	}

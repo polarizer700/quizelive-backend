@@ -104,6 +104,10 @@ func toQuestion(question entity.Question) openapi.Question {
 		url := question.ImageURL
 		out.ImageUrl = &url
 	}
+	if question.AudioURL != "" {
+		url := question.AudioURL
+		out.AudioUrl = &url
+	}
 
 	return out
 }

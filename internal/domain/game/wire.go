@@ -59,6 +59,7 @@ type QuestionStarted struct {
 	RoundTotal     int              `json:"round_total,omitempty"`
 	Options        []QuestionOption `json:"options,omitempty"`
 	ImageURL       string           `json:"image_url,omitempty"`
+	AudioURL       string           `json:"audio_url,omitempty"`
 	DeadlineUnixMs int64            `json:"deadline_unix_ms"`
 }
 
