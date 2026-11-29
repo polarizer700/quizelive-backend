@@ -25,6 +25,7 @@ func StartModerationCron(lc fx.Lifecycle, moderation *usecase.Moderation, cfg *c
 	lc.Append(fx.Hook{
 		OnStart: func(context.Context) error {
 			go moderationCronLoop(ctx, moderation, cfg.ModerationScanHour)
+			go moderationEscalateLoop(ctx, moderation)
 			return nil
 		},
 		OnStop: func(context.Context) error {
@@ -32,6 +33,36 @@ func StartModerationCron(lc fx.Lifecycle, moderation *usecase.Moderation, cfg *c
 			return nil
 		},
 	})
+}
+
+// escalationInterval — как часто проверяем просроченные дедлайны.
+// Раз в час: точность до часа для окна в 24 часа достаточна.
+const escalationInterval = time.Hour
+
+// moderationEscalateLoop скрывает вопросы с просроченным дедлайном на
+// исправление стоп-слов. Прогон сразу при старте — за время простоя
+// сервера дедлайны могли истечь.
+func moderationEscalateLoop(ctx context.Context, moderation *usecase.Moderation) {
+	ticker := time.NewTicker(escalationInterval)
+	defer ticker.Stop()
+
+	for {
+		escalateCtx, escalateCancel := context.WithTimeout(ctx, 5*time.Minute)
+		hidden, err := moderation.Escalate(escalateCtx)
+		escalateCancel()
+
+		if err != nil {
+			slog.Error("moderation escalation failed", "category", "moderation", "error", err)
+		} else if hidden > 0 {
+			slog.Info("moderation escalation hid questions", "category", "moderation", "questions_hidden", hidden)
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func moderationCronLoop(ctx context.Context, moderation *usecase.Moderation, hour int) {

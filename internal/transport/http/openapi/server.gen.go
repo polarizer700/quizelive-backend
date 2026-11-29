@@ -174,12 +174,18 @@ type ModerationFlag struct {
 
 	// Field Какое поле поймало стоп-слово:
 	// название/описание игры, текст вопроса, название раунда, вариант ответа, текстовый ответ.
-	Field      ModerationField     `json:"field"`
-	Id         openapi_types.UUID  `json:"id"`
-	QuestionId *openapi_types.UUID `json:"question_id,omitempty"`
-	QuizId     openapi_types.UUID  `json:"quiz_id"`
-	QuizTitle  string              `json:"quiz_title"`
-	ResolvedAt *time.Time          `json:"resolved_at,omitempty"`
+	Field ModerationField `json:"field"`
+
+	// FixDeadline До этого момента владелец может исправить текст; потом вопрос со стоп-словом скрывается
+	FixDeadline time.Time          `json:"fix_deadline"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// QuestionHidden Вопрос уже скрыт модерацией (дедлайн истёк); вернуть можно через restore
+	QuestionHidden bool                `json:"question_hidden"`
+	QuestionId     *openapi_types.UUID `json:"question_id,omitempty"`
+	QuizId         openapi_types.UUID  `json:"quiz_id"`
+	QuizTitle      string              `json:"quiz_title"`
+	ResolvedAt     *time.Time          `json:"resolved_at,omitempty"`
 
 	// Status open — ждёт разбора, reviewed — проверено, dismissed — ложное срабатывание.
 	Status   ModerationFlagStatus `json:"status"`
@@ -301,12 +307,15 @@ type Quiz struct {
 	// - quiz — викторина, вопросы подряд;
 	// - pub_quiz — квиз, вопросы сгруппированы категориями в раунды, возможен перерыв;
 	// - jeopardy — своя игра, категории как темы.
-	GameType  QuizGameType       `json:"game_type"`
-	Id        openapi_types.UUID `json:"id"`
-	OwnerId   openapi_types.UUID `json:"owner_id"`
-	Status    QuizStatus         `json:"status"`
-	Title     string             `json:"title"`
-	UpdatedAt time.Time          `json:"updated_at"`
+	GameType QuizGameType       `json:"game_type"`
+	Id       openapi_types.UUID `json:"id"`
+
+	// OpenModerationFlags Открытые флаги стоп-слов; заполняется только в списках, больше нуля — публикация заблокирована
+	OpenModerationFlags *int               `json:"open_moderation_flags,omitempty"`
+	OwnerId             openapi_types.UUID `json:"owner_id"`
+	Status              QuizStatus         `json:"status"`
+	Title               string             `json:"title"`
+	UpdatedAt           time.Time          `json:"updated_at"`
 }
 
 // QuizGameType Тип игры:
@@ -319,6 +328,24 @@ type QuizGameType string
 type QuizList struct {
 	Items []Quiz `json:"items"`
 	Total int64  `json:"total"`
+}
+
+// QuizModerationFlag Открытый флаг модерации игры для её владельца
+type QuizModerationFlag struct {
+	// Excerpt Фрагмент текста, в котором найдено слово
+	Excerpt string `json:"excerpt"`
+
+	// Field Какое поле поймало стоп-слово:
+	// название/описание игры, текст вопроса, название раунда, вариант ответа, текстовый ответ.
+	Field ModerationField `json:"field"`
+
+	// FixDeadline Дедлайн на исправление: потом вопрос со стоп-словом скрывается без права правки
+	FixDeadline time.Time          `json:"fix_deadline"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// QuestionId Заполнен, если нарушение в вопросе/ответе; пустой — нарушение в игре или раунде
+	QuestionId *openapi_types.UUID `json:"question_id,omitempty"`
+	StopWord   string              `json:"stop_word"`
 }
 
 // QuizStatus defines model for QuizStatus.
@@ -347,6 +374,12 @@ type ReorderRoundsRequest struct {
 type ResetPasswordRequest struct {
 	Password string `json:"password"`
 	Token    string `json:"token"`
+}
+
+// RestoredQuestion defines model for RestoredQuestion.
+type RestoredQuestion struct {
+	QuestionId openapi_types.UUID `json:"question_id"`
+	QuizId     openapi_types.UUID `json:"quiz_id"`
 }
 
 // Round defines model for Round.
@@ -635,6 +668,9 @@ type ServerInterface interface {
 	// (PATCH /api/v1/moderation/flags/{flagId})
 	ResolveModerationFlag(w http.ResponseWriter, r *http.Request, flagId FlagId)
 
+	// (POST /api/v1/moderation/questions/{questionId}/restore)
+	RestoreModerationQuestion(w http.ResponseWriter, r *http.Request, questionId QuestionId)
+
 	// (POST /api/v1/moderation/scan)
 	RunModerationScan(w http.ResponseWriter, r *http.Request)
 
@@ -673,6 +709,9 @@ type ServerInterface interface {
 
 	// (POST /api/v1/quizzes/{quizId}/host-token)
 	IssueHostToken(w http.ResponseWriter, r *http.Request, quizId QuizId)
+
+	// (GET /api/v1/quizzes/{quizId}/moderation-flags)
+	ListQuizModerationFlags(w http.ResponseWriter, r *http.Request, quizId QuizId)
 
 	// (GET /api/v1/quizzes/{quizId}/questions)
 	ListQuestions(w http.ResponseWriter, r *http.Request, quizId QuizId)
@@ -782,6 +821,11 @@ func (_ Unimplemented) ResolveModerationFlag(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /api/v1/moderation/questions/{questionId}/restore)
+func (_ Unimplemented) RestoreModerationQuestion(w http.ResponseWriter, r *http.Request, questionId QuestionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /api/v1/moderation/scan)
 func (_ Unimplemented) RunModerationScan(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -844,6 +888,11 @@ func (_ Unimplemented) UpdateQuiz(w http.ResponseWriter, r *http.Request, quizId
 
 // (POST /api/v1/quizzes/{quizId}/host-token)
 func (_ Unimplemented) IssueHostToken(w http.ResponseWriter, r *http.Request, quizId QuizId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/quizzes/{quizId}/moderation-flags)
+func (_ Unimplemented) ListQuizModerationFlags(w http.ResponseWriter, r *http.Request, quizId QuizId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1211,6 +1260,37 @@ func (siw *ServerInterfaceWrapper) ResolveModerationFlag(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ResolveModerationFlag(w, r, flagId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreModerationQuestion operation middleware
+func (siw *ServerInterfaceWrapper) RestoreModerationQuestion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "questionId" -------------
+	var questionId QuestionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "questionId", chi.URLParam(r, "questionId"), &questionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "questionId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreModerationQuestion(w, r, questionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1640,6 +1720,37 @@ func (siw *ServerInterfaceWrapper) IssueHostToken(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.IssueHostToken(w, r, quizId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListQuizModerationFlags operation middleware
+func (siw *ServerInterfaceWrapper) ListQuizModerationFlags(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "quizId" -------------
+	var quizId QuizId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "quizId", chi.URLParam(r, "quizId"), &quizId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "quizId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListQuizModerationFlags(w, r, quizId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2336,6 +2447,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Patch(options.BaseURL+"/api/v1/moderation/flags/{flagId}", wrapper.ResolveModerationFlag)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/moderation/questions/{questionId}/restore", wrapper.RestoreModerationQuestion)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/moderation/scan", wrapper.RunModerationScan)
 	})
 	r.Group(func(r chi.Router) {
@@ -2373,6 +2487,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/quizzes/{quizId}/host-token", wrapper.IssueHostToken)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/quizzes/{quizId}/moderation-flags", wrapper.ListQuizModerationFlags)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/quizzes/{quizId}/questions", wrapper.ListQuestions)
@@ -2764,6 +2881,50 @@ func (response ResolveModerationFlag403JSONResponse) VisitResolveModerationFlagR
 type ResolveModerationFlag404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response ResolveModerationFlag404JSONResponse) VisitResolveModerationFlagResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RestoreModerationQuestionRequestObject struct {
+	QuestionId QuestionId `json:"questionId"`
+}
+
+type RestoreModerationQuestionResponseObject interface {
+	VisitRestoreModerationQuestionResponse(w http.ResponseWriter) error
+}
+
+type RestoreModerationQuestion200JSONResponse RestoredQuestion
+
+func (response RestoreModerationQuestion200JSONResponse) VisitRestoreModerationQuestionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RestoreModerationQuestion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RestoreModerationQuestion401JSONResponse) VisitRestoreModerationQuestionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RestoreModerationQuestion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RestoreModerationQuestion403JSONResponse) VisitRestoreModerationQuestionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RestoreModerationQuestion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RestoreModerationQuestion404JSONResponse) VisitRestoreModerationQuestionResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
 
@@ -3279,6 +3440,50 @@ type IssueHostToken409JSONResponse struct{ ConflictJSONResponse }
 func (response IssueHostToken409JSONResponse) VisitIssueHostTokenResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListQuizModerationFlagsRequestObject struct {
+	QuizId QuizId `json:"quizId"`
+}
+
+type ListQuizModerationFlagsResponseObject interface {
+	VisitListQuizModerationFlagsResponse(w http.ResponseWriter) error
+}
+
+type ListQuizModerationFlags200JSONResponse []QuizModerationFlag
+
+func (response ListQuizModerationFlags200JSONResponse) VisitListQuizModerationFlagsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListQuizModerationFlags401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListQuizModerationFlags401JSONResponse) VisitListQuizModerationFlagsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListQuizModerationFlags403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListQuizModerationFlags403JSONResponse) VisitListQuizModerationFlagsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListQuizModerationFlags404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListQuizModerationFlags404JSONResponse) VisitListQuizModerationFlagsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -4086,6 +4291,9 @@ type StrictServerInterface interface {
 	// (PATCH /api/v1/moderation/flags/{flagId})
 	ResolveModerationFlag(ctx context.Context, request ResolveModerationFlagRequestObject) (ResolveModerationFlagResponseObject, error)
 
+	// (POST /api/v1/moderation/questions/{questionId}/restore)
+	RestoreModerationQuestion(ctx context.Context, request RestoreModerationQuestionRequestObject) (RestoreModerationQuestionResponseObject, error)
+
 	// (POST /api/v1/moderation/scan)
 	RunModerationScan(ctx context.Context, request RunModerationScanRequestObject) (RunModerationScanResponseObject, error)
 
@@ -4124,6 +4332,9 @@ type StrictServerInterface interface {
 
 	// (POST /api/v1/quizzes/{quizId}/host-token)
 	IssueHostToken(ctx context.Context, request IssueHostTokenRequestObject) (IssueHostTokenResponseObject, error)
+
+	// (GET /api/v1/quizzes/{quizId}/moderation-flags)
+	ListQuizModerationFlags(ctx context.Context, request ListQuizModerationFlagsRequestObject) (ListQuizModerationFlagsResponseObject, error)
 
 	// (GET /api/v1/quizzes/{quizId}/questions)
 	ListQuestions(ctx context.Context, request ListQuestionsRequestObject) (ListQuestionsResponseObject, error)
@@ -4517,6 +4728,32 @@ func (sh *strictHandler) ResolveModerationFlag(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// RestoreModerationQuestion operation middleware
+func (sh *strictHandler) RestoreModerationQuestion(w http.ResponseWriter, r *http.Request, questionId QuestionId) {
+	var request RestoreModerationQuestionRequestObject
+
+	request.QuestionId = questionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RestoreModerationQuestion(ctx, request.(RestoreModerationQuestionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreModerationQuestion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreModerationQuestionResponseObject); ok {
+		if err := validResponse.VisitRestoreModerationQuestionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RunModerationScan operation middleware
 func (sh *strictHandler) RunModerationScan(w http.ResponseWriter, r *http.Request) {
 	var request RunModerationScanRequestObject
@@ -4861,6 +5098,32 @@ func (sh *strictHandler) IssueHostToken(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(IssueHostTokenResponseObject); ok {
 		if err := validResponse.VisitIssueHostTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListQuizModerationFlags operation middleware
+func (sh *strictHandler) ListQuizModerationFlags(w http.ResponseWriter, r *http.Request, quizId QuizId) {
+	var request ListQuizModerationFlagsRequestObject
+
+	request.QuizId = quizId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListQuizModerationFlags(ctx, request.(ListQuizModerationFlagsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListQuizModerationFlags")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListQuizModerationFlagsResponseObject); ok {
+		if err := validResponse.VisitListQuizModerationFlagsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

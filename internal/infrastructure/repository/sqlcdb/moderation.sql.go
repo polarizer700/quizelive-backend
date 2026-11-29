@@ -126,6 +126,18 @@ func (q *Queries) GetStopWord(ctx context.Context, id uuid.UUID) (StopWord, erro
 	return i, err
 }
 
+const hideQuestionsByModeration = `-- name: HideQuestionsByModeration :exec
+UPDATE questions
+SET moderation_hidden_at = now()
+WHERE id = ANY($1::uuid[])
+  AND moderation_hidden_at IS NULL
+`
+
+func (q *Queries) HideQuestionsByModeration(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, hideQuestionsByModeration, ids)
+	return err
+}
+
 const insertModerationFlagIfAbsent = `-- name: InsertModerationFlagIfAbsent :execrows
 INSERT INTO moderation_flags (stop_word_id, quiz_id, question_id, field, excerpt)
 VALUES ($1, $2, $3, $4, $5)
@@ -185,14 +197,53 @@ func (q *Queries) ListAllStopWords(ctx context.Context) ([]ListAllStopWordsRow, 
 	return items, nil
 }
 
+const listExpiredQuestionFlags = `-- name: ListExpiredQuestionFlags :many
+SELECT f.id, f.quiz_id, f.question_id
+FROM moderation_flags f
+JOIN questions q ON q.id = f.question_id
+WHERE f.status = 'open'
+  AND f.question_id IS NOT NULL
+  AND f.fix_deadline <= now()
+  AND q.moderation_hidden_at IS NULL
+`
+
+type ListExpiredQuestionFlagsRow struct {
+	ID         uuid.UUID
+	QuizID     uuid.UUID
+	QuestionID pgtype.UUID
+}
+
+// Просроченные открытые флаги по вопросам, которые ещё не скрыты.
+func (q *Queries) ListExpiredQuestionFlags(ctx context.Context) ([]ListExpiredQuestionFlagsRow, error) {
+	rows, err := q.db.Query(ctx, listExpiredQuestionFlags)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExpiredQuestionFlagsRow
+	for rows.Next() {
+		var i ListExpiredQuestionFlagsRow
+		if err := rows.Scan(&i.ID, &i.QuizID, &i.QuestionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listModerationFlags = `-- name: ListModerationFlags :many
-SELECT f.id, f.field, f.excerpt, f.status, f.created_at, f.resolved_at,
+SELECT f.id, f.field, f.excerpt, f.status, f.created_at, f.resolved_at, f.fix_deadline,
        sw.word AS stop_word,
        q.id AS quiz_id, q.title AS quiz_title,
-       f.question_id
+       f.question_id,
+       (qu.moderation_hidden_at IS NOT NULL)::bool AS question_hidden
 FROM moderation_flags f
 JOIN stop_words sw ON sw.id = f.stop_word_id
 JOIN quizzes q ON q.id = f.quiz_id
+LEFT JOIN questions qu ON qu.id = f.question_id
 WHERE (cardinality($1::text[]) = 0 OR f.status = ANY($1::text[]))
 ORDER BY f.created_at DESC, f.id DESC
 LIMIT $3 OFFSET $2
@@ -205,16 +256,18 @@ type ListModerationFlagsParams struct {
 }
 
 type ListModerationFlagsRow struct {
-	ID         uuid.UUID
-	Field      string
-	Excerpt    string
-	Status     string
-	CreatedAt  pgtype.Timestamptz
-	ResolvedAt pgtype.Timestamptz
-	StopWord   string
-	QuizID     uuid.UUID
-	QuizTitle  string
-	QuestionID pgtype.UUID
+	ID             uuid.UUID
+	Field          string
+	Excerpt        string
+	Status         string
+	CreatedAt      pgtype.Timestamptz
+	ResolvedAt     pgtype.Timestamptz
+	FixDeadline    pgtype.Timestamptz
+	StopWord       string
+	QuizID         uuid.UUID
+	QuizTitle      string
+	QuestionID     pgtype.UUID
+	QuestionHidden bool
 }
 
 func (q *Queries) ListModerationFlags(ctx context.Context, arg ListModerationFlagsParams) ([]ListModerationFlagsRow, error) {
@@ -233,10 +286,12 @@ func (q *Queries) ListModerationFlags(ctx context.Context, arg ListModerationFla
 			&i.Status,
 			&i.CreatedAt,
 			&i.ResolvedAt,
+			&i.FixDeadline,
 			&i.StopWord,
 			&i.QuizID,
 			&i.QuizTitle,
 			&i.QuestionID,
+			&i.QuestionHidden,
 		); err != nil {
 			return nil, err
 		}
@@ -408,6 +463,51 @@ func (q *Queries) ListOpenModerationFlags(ctx context.Context, quizID pgtype.UUI
 	return items, nil
 }
 
+const listOpenModerationFlagsByQuiz = `-- name: ListOpenModerationFlagsByQuiz :many
+SELECT f.id, sw.word AS stop_word, f.field, f.excerpt, f.question_id, f.fix_deadline
+FROM moderation_flags f
+JOIN stop_words sw ON sw.id = f.stop_word_id
+WHERE f.quiz_id = $1 AND f.status = 'open'
+ORDER BY f.created_at, f.id
+`
+
+type ListOpenModerationFlagsByQuizRow struct {
+	ID          uuid.UUID
+	StopWord    string
+	Field       string
+	Excerpt     string
+	QuestionID  pgtype.UUID
+	FixDeadline pgtype.Timestamptz
+}
+
+// Открытые флаги игры для владельца: где нарушение и сколько осталось на исправление.
+func (q *Queries) ListOpenModerationFlagsByQuiz(ctx context.Context, quizID uuid.UUID) ([]ListOpenModerationFlagsByQuizRow, error) {
+	rows, err := q.db.Query(ctx, listOpenModerationFlagsByQuiz, quizID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenModerationFlagsByQuizRow
+	for rows.Next() {
+		var i ListOpenModerationFlagsByQuizRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StopWord,
+			&i.Field,
+			&i.Excerpt,
+			&i.QuestionID,
+			&i.FixDeadline,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listQuizOwners = `-- name: ListQuizOwners :many
 SELECT id, title, owner_id, status
 FROM quizzes
@@ -486,13 +586,26 @@ func (q *Queries) ListStopWords(ctx context.Context, arg ListStopWordsParams) ([
 	return items, nil
 }
 
+const resetOpenFlagDeadlinesByQuestion = `-- name: ResetOpenFlagDeadlinesByQuestion :exec
+UPDATE moderation_flags
+SET fix_deadline = now() + interval '24 hours'
+WHERE question_id = $1 AND status = 'open'
+`
+
+// Возвращённому вопросу даём новый дедлайн на его открытых флагах —
+// иначе ближайшая эскалация скроет его повторно.
+func (q *Queries) ResetOpenFlagDeadlinesByQuestion(ctx context.Context, questionID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, resetOpenFlagDeadlinesByQuestion, questionID)
+	return err
+}
+
 const resolveModerationFlag = `-- name: ResolveModerationFlag :one
 UPDATE moderation_flags
 SET status = $2,
     resolved_at = CASE WHEN $2 = 'open' THEN NULL ELSE now() END,
     resolved_by = CASE WHEN $2 = 'open' THEN NULL ELSE $3::uuid END
 WHERE id = $1
-RETURNING id, stop_word_id, quiz_id, question_id, field, excerpt, status, created_at, resolved_at, resolved_by
+RETURNING id, stop_word_id, quiz_id, question_id, field, excerpt, status, created_at, resolved_at, resolved_by, fix_deadline
 `
 
 type ResolveModerationFlagParams struct {
@@ -515,7 +628,29 @@ func (q *Queries) ResolveModerationFlag(ctx context.Context, arg ResolveModerati
 		&i.CreatedAt,
 		&i.ResolvedAt,
 		&i.ResolvedBy,
+		&i.FixDeadline,
 	)
+	return i, err
+}
+
+const unhideQuestionByModeration = `-- name: UnhideQuestionByModeration :one
+UPDATE questions
+SET moderation_hidden_at = NULL
+WHERE id = $1
+  AND moderation_hidden_at IS NOT NULL
+RETURNING id, quiz_id
+`
+
+type UnhideQuestionByModerationRow struct {
+	ID     uuid.UUID
+	QuizID uuid.UUID
+}
+
+// Возврат вопроса после обращения в поддержку: снимает скрытие.
+func (q *Queries) UnhideQuestionByModeration(ctx context.Context, id uuid.UUID) (UnhideQuestionByModerationRow, error) {
+	row := q.db.QueryRow(ctx, unhideQuestionByModeration, id)
+	var i UnhideQuestionByModerationRow
+	err := row.Scan(&i.ID, &i.QuizID)
 	return i, err
 }
 

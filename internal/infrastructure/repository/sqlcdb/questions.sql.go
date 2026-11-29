@@ -122,6 +122,7 @@ const deleteQuestion = `-- name: DeleteQuestion :exec
 DELETE FROM questions
 WHERE id = $1
   AND quiz_id = $2
+  AND moderation_hidden_at IS NULL
 `
 
 type DeleteQuestionParams struct {
@@ -161,6 +162,7 @@ FROM questions q
 JOIN rounds r ON r.id = q.round_id
 WHERE q.id = $1
   AND q.quiz_id = $2
+  AND q.moderation_hidden_at IS NULL
 `
 
 type GetQuestionParams struct {
@@ -238,6 +240,7 @@ FROM questions q
 JOIN rounds r ON r.id = q.round_id
 WHERE q.quiz_id = $1
   AND q.position > 0
+  AND q.moderation_hidden_at IS NULL
 ORDER BY r.position, q.position
 `
 
@@ -290,6 +293,7 @@ FROM questions q
 JOIN rounds r ON r.id = q.round_id
 WHERE q.round_id = $1
   AND q.position > 0
+  AND q.moderation_hidden_at IS NULL
 ORDER BY q.position
 `
 
@@ -414,6 +418,7 @@ SET type = $2,
     time_limit_sec = $4,
     points = $5
 WHERE id = $1
+  AND moderation_hidden_at IS NULL
 RETURNING id, quiz_id, round_id, position, type, text, time_limit_sec, points
 `
 

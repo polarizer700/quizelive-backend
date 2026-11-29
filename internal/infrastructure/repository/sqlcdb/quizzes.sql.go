@@ -235,7 +235,9 @@ func (q *Queries) ListPublicGames(ctx context.Context, arg ListPublicGamesParams
 }
 
 const listQuizzes = `-- name: ListQuizzes :many
-SELECT id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at
+SELECT id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at,
+       (SELECT COUNT(*) FROM moderation_flags mf
+        WHERE mf.quiz_id = quizzes.id AND mf.status = 'open')::bigint AS open_flags
 FROM quizzes
 WHERE ($1::uuid IS NULL OR owner_id = $1)
   AND (cardinality($2::text[]) = 0 OR status = ANY($2::text[]))
@@ -269,6 +271,7 @@ type ListQuizzesRow struct {
 	BreakAfterRound int32
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+	OpenFlags       int64
 }
 
 func (q *Queries) ListQuizzes(ctx context.Context, arg ListQuizzesParams) ([]ListQuizzesRow, error) {
@@ -298,6 +301,7 @@ func (q *Queries) ListQuizzes(ctx context.Context, arg ListQuizzesParams) ([]Lis
 			&i.BreakAfterRound,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OpenFlags,
 		); err != nil {
 			return nil, err
 		}

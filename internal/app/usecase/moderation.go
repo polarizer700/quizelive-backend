@@ -26,10 +26,11 @@ type Moderation struct {
 	stopWords     repository.StopWordRepository
 	flags         repository.ModerationRepository
 	notifications repository.NotificationRepository
+	quizzes       repository.QuizRepository
 }
 
-func NewModeration(stopWords repository.StopWordRepository, flags repository.ModerationRepository, notifications repository.NotificationRepository) *Moderation {
-	return &Moderation{stopWords: stopWords, flags: flags, notifications: notifications}
+func NewModeration(stopWords repository.StopWordRepository, flags repository.ModerationRepository, notifications repository.NotificationRepository, quizzes repository.QuizRepository) *Moderation {
+	return &Moderation{stopWords: stopWords, flags: flags, notifications: notifications, quizzes: quizzes}
 }
 
 func (m *Moderation) CreateStopWord(ctx context.Context, raw string) (entity.StopWord, error) {
@@ -130,18 +131,122 @@ func (m *Moderation) ResolveFlag(ctx context.Context, id uuid.UUID, statusRaw st
 	return flag, nil
 }
 
+// ListFlagsForQuiz — открытые флаги игры для её владельца (и админа):
+// где именно нарушение и до какого момента его можно исправить.
+func (m *Moderation) ListFlagsForQuiz(ctx context.Context, quizID uuid.UUID) ([]entity.ModerationFlag, error) {
+	actor, err := identity.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	quiz, err := m.quizzes.Get(ctx, quizID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !entity.CanEditQuiz(actor.Role, actor.UserID, quiz.OwnerID) {
+		return nil, domain.ErrForbidden
+	}
+
+	return m.flags.ListOpenFlagsForQuiz(ctx, quizID)
+}
+
+// RestoreQuestion возвращает скрытый модерацией вопрос (обращение в поддержку).
+// После возврата игра перепроверяется: если текст не исправлен, флаг создастся
+// заново с новым дедлайном в 24 часа. ErrNotFound — вопрос не был скрыт.
+func (m *Moderation) RestoreQuestion(ctx context.Context, questionID uuid.UUID) (uuid.UUID, error) {
+	if _, err := requireAdmin(ctx); err != nil {
+		return uuid.Nil, err
+	}
+
+	quizID, restored, err := m.flags.UnhideQuestion(ctx, questionID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if !restored {
+		return uuid.Nil, domain.ErrNotFound
+	}
+
+	if err := m.flags.ResetOpenFlagDeadlines(ctx, questionID); err != nil {
+		return uuid.Nil, err
+	}
+
+	if err := m.ScanQuiz(ctx, quizID); err != nil {
+		slog.Error("moderation rescan after restore failed", "category", "moderation", "error", err)
+	}
+
+	return quizID, nil
+}
+
+// Escalate скрывает вопросы с просроченным дедлайном: правка и видимость
+// блокируются, пока администратор не вернёт вопрос вручную. Владелец
+// получает уведомление. Вызывать только из доверенных мест (крон).
+func (m *Moderation) Escalate(ctx context.Context) (int, error) {
+	expired, err := m.flags.ListExpiredQuestionFlags(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if len(expired) == 0 {
+		return 0, nil
+	}
+
+	questionIDs := make([]uuid.UUID, 0, len(expired))
+	seenQuestions := make(map[uuid.UUID]struct{})
+	quizIDs := make(map[uuid.UUID]struct{})
+	for _, flag := range expired {
+		if flag.QuestionID == nil {
+			continue
+		}
+		if _, seen := seenQuestions[*flag.QuestionID]; seen {
+			continue
+		}
+		seenQuestions[*flag.QuestionID] = struct{}{}
+		quizIDs[flag.QuizID] = struct{}{}
+		questionIDs = append(questionIDs, *flag.QuestionID)
+	}
+
+	if err := m.flags.HideQuestions(ctx, questionIDs); err != nil {
+		return 0, err
+	}
+
+	ownerQuizIDs := make([]uuid.UUID, 0, len(quizIDs))
+	for quizID := range quizIDs {
+		ownerQuizIDs = append(ownerQuizIDs, quizID)
+	}
+
+	owners, err := m.flags.ListQuizOwners(ctx, ownerQuizIDs)
+	if err != nil {
+		slog.Error("moderation escalate owners lookup failed", "category", "moderation", "error", err)
+		return len(questionIDs), nil
+	}
+
+	for _, owner := range owners {
+		if _, err := m.notifications.Create(ctx, entity.Notification{
+			UserID: owner.OwnerID,
+			Type:   entity.NotificationModerationFlag,
+			Title:  fmt.Sprintf("Модерация скрыла вопросы в игре «%s»", owner.Title),
+			Body:   "Прошло 24 часа на исправление стоп-слов. Вопросы со стоп-слома скрыты и больше не редактируются. Если это ошибка — напишите в поддержку: администратор вернёт вопрос.",
+			Link:   "/quizzes/" + owner.QuizID.String(),
+		}); err != nil {
+			slog.Error("moderation escalate notify failed", "category", "moderation", "error", err)
+		}
+	}
+
+	return len(questionIDs), nil
+}
+
+// ScanAll — полный прогон для ночного планировщика и CLI.
+// Контекста пользователя нет, права не проверяются: вызывать только из доверенных мест.
+func (m *Moderation) ScanAll(ctx context.Context) (repository.ModerationScanResult, error) {
+	return m.scanAll(ctx)
+}
+
 // RunScanNow — ручной полный прогон из админки (только админ).
 func (m *Moderation) RunScanNow(ctx context.Context) (repository.ModerationScanResult, error) {
 	if _, err := requireAdmin(ctx); err != nil {
 		return repository.ModerationScanResult{}, err
 	}
 
-	return m.scanAll(ctx)
-}
-
-// ScanAll — полный прогон для ночного планировщика и CLI.
-// Контекста пользователя нет, права не проверяются: вызывать только из доверенных мест.
-func (m *Moderation) ScanAll(ctx context.Context) (repository.ModerationScanResult, error) {
 	return m.scanAll(ctx)
 }
 
@@ -338,6 +443,7 @@ func (m *Moderation) notifyOwners(ctx context.Context, createdByQuiz map[uuid.UU
 		} else {
 			body += " Публикация заблокирована, пока совпадения не устранены или не проверены администратором."
 		}
+		body += " На исправление — 24 часа, потом вопросы со стоп-словами будут скрыты без права правки."
 
 		if _, err := m.notifications.Create(ctx, entity.Notification{
 			UserID: owner.OwnerID,

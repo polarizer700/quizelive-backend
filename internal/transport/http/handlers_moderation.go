@@ -19,14 +19,16 @@ func toStopWord(word entity.StopWord) openapi.StopWord {
 
 func toModerationFlag(flag entity.ModerationFlag) openapi.ModerationFlag {
 	out := openapi.ModerationFlag{
-		Id:        openapi_types.UUID(flag.ID),
-		StopWord:  flag.StopWord,
-		QuizId:    openapi_types.UUID(flag.QuizID),
-		QuizTitle: flag.QuizTitle,
-		Field:     openapi.ModerationField(flag.Field),
-		Excerpt:   flag.Excerpt,
-		Status:    openapi.ModerationFlagStatus(flag.Status),
-		CreatedAt: flag.CreatedAt,
+		Id:             openapi_types.UUID(flag.ID),
+		StopWord:       flag.StopWord,
+		QuizId:         openapi_types.UUID(flag.QuizID),
+		QuizTitle:      flag.QuizTitle,
+		Field:          openapi.ModerationField(flag.Field),
+		Excerpt:        flag.Excerpt,
+		Status:         openapi.ModerationFlagStatus(flag.Status),
+		CreatedAt:      flag.CreatedAt,
+		FixDeadline:    flag.FixDeadline,
+		QuestionHidden: flag.QuestionHidden,
 	}
 
 	if flag.QuestionID != nil {
@@ -36,6 +38,23 @@ func toModerationFlag(flag entity.ModerationFlag) openapi.ModerationFlag {
 
 	if flag.ResolvedAt != nil {
 		out.ResolvedAt = flag.ResolvedAt
+	}
+
+	return out
+}
+
+func toQuizModerationFlag(flag entity.ModerationFlag) openapi.QuizModerationFlag {
+	out := openapi.QuizModerationFlag{
+		Id:          openapi_types.UUID(flag.ID),
+		StopWord:    flag.StopWord,
+		Field:       openapi.ModerationField(flag.Field),
+		Excerpt:     flag.Excerpt,
+		FixDeadline: flag.FixDeadline,
+	}
+
+	if flag.QuestionID != nil {
+		id := openapi_types.UUID(*flag.QuestionID)
+		out.QuestionId = &id
 	}
 
 	return out
@@ -129,5 +148,31 @@ func (s *Server) RunModerationScan(ctx context.Context, _ openapi.RunModerationS
 		TextsScanned: result.TextsScanned,
 		FlagsNew:     result.FlagsNew,
 		FlagsOpen:    result.FlagsOpen,
+	}, nil
+}
+
+func (s *Server) ListQuizModerationFlags(ctx context.Context, request openapi.ListQuizModerationFlagsRequestObject) (openapi.ListQuizModerationFlagsResponseObject, error) {
+	flags, err := s.moderation.ListFlagsForQuiz(ctx, uuidFrom(request.QuizId))
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]openapi.QuizModerationFlag, 0, len(flags))
+	for _, flag := range flags {
+		items = append(items, toQuizModerationFlag(flag))
+	}
+
+	return openapi.ListQuizModerationFlags200JSONResponse(items), nil
+}
+
+func (s *Server) RestoreModerationQuestion(ctx context.Context, request openapi.RestoreModerationQuestionRequestObject) (openapi.RestoreModerationQuestionResponseObject, error) {
+	quizID, err := s.moderation.RestoreQuestion(ctx, uuidFrom(request.QuestionId))
+	if err != nil {
+		return nil, err
+	}
+
+	return openapi.RestoreModerationQuestion200JSONResponse{
+		QuestionId: request.QuestionId,
+		QuizId:     openapi_types.UUID(quizID),
 	}, nil
 }

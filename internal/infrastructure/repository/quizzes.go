@@ -70,7 +70,9 @@ func (r *QuizRepository) List(ctx context.Context, filter repository.QuizFilter)
 
 	quizzes := make([]entity.Quiz, 0, len(rows))
 	for _, row := range rows {
-		quizzes = append(quizzes, mapQuiz(quizFromList(row)))
+		quiz := mapQuiz(quizFromList(row))
+		quiz.OpenModerationFlags = int(row.OpenFlags) // #nosec G115 -- счётчик таблицы, в int влезает
+		quizzes = append(quizzes, quiz)
 	}
 
 	return quizzes, total, nil

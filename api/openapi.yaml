@@ -396,6 +396,27 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /api/v1/quizzes/{quizId}/moderation-flags:
+    parameters:
+      - $ref: "#/components/parameters/QuizId"
+    get:
+      operationId: listQuizModerationFlags
+      description: Открытые флаги модерации игры для её владельца — где нарушение и дедлайн на исправление
+      responses:
+        "200":
+          description: Открытые флаги игры
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/QuizModerationFlag"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/quizzes/{quizId}/host-token:
     post:
       operationId: issueHostToken
@@ -771,6 +792,27 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/v1/moderation/questions/{questionId}/restore:
+    parameters:
+      - $ref: "#/components/parameters/QuestionId"
+    post:
+      operationId: restoreModerationQuestion
+      description: |
+        Возврат вопроса, скрытого модерацией после истечения 24 часов (обращение в поддержку).
+        После возврата игра перепроверяется — неисправленный текст получит новый дедлайн
+      responses:
+        "200":
+          description: Вопрос возвращён
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoredQuestion"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/notifications:
     get:
       operationId: listNotifications
@@ -1132,6 +1174,10 @@ components:
           minimum: 0
           maximum: 10
           description: После какого раунда перерыв (только для pub_quiz; 0 — без перерыва)
+        open_moderation_flags:
+          type: integer
+          minimum: 0
+          description: Открытые флаги стоп-слов; заполняется только в списках, больше нуля — публикация заблокирована
         created_at:
           type: string
           format: date-time
@@ -1365,7 +1411,7 @@ components:
       description: open — ждёт разбора, reviewed — проверено, dismissed — ложное срабатывание.
     ModerationFlag:
       type: object
-      required: [id, stop_word, quiz_id, quiz_title, field, excerpt, status, created_at]
+      required: [id, stop_word, quiz_id, quiz_title, field, excerpt, status, created_at, fix_deadline, question_hidden]
       properties:
         id:
           type: string
@@ -1393,6 +1439,46 @@ components:
         resolved_at:
           type: string
           format: date-time
+        fix_deadline:
+          type: string
+          format: date-time
+          description: До этого момента владелец может исправить текст; потом вопрос со стоп-словом скрывается
+        question_hidden:
+          type: boolean
+          description: Вопрос уже скрыт модерацией (дедлайн истёк); вернуть можно через restore
+    QuizModerationFlag:
+      type: object
+      required: [id, stop_word, field, excerpt, fix_deadline]
+      description: Открытый флаг модерации игры для её владельца
+      properties:
+        id:
+          type: string
+          format: uuid
+        stop_word:
+          type: string
+        question_id:
+          type: string
+          format: uuid
+          description: Заполнен, если нарушение в вопросе/ответе; пустой — нарушение в игре или раунде
+        field:
+          $ref: "#/components/schemas/ModerationField"
+        excerpt:
+          type: string
+          description: Фрагмент текста, в котором найдено слово
+        fix_deadline:
+          type: string
+          format: date-time
+          description: 'Дедлайн на исправление: потом вопрос со стоп-словом скрывается без права правки'
+    RestoredQuestion:
+      type: object
+      required: [question_id, quiz_id]
+      properties:
+        question_id:
+          type: string
+          format: uuid
+        quiz_id:
+          type: string
+          format: uuid
     ModerationFlagList:
       type: object
       required: [items, total]

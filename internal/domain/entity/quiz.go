@@ -50,6 +50,9 @@ type Quiz struct {
 	BreakAfterRound int
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	// OpenModerationFlags — открытые флаги стоп-слов; заполняется только в списках,
+	// больше нуля — публикация заблокирована, есть что исправить.
+	OpenModerationFlags int
 }
 
 // NormalizeGameConfig проверяет тип игры и раунд перерыва. Перерыв имеет смысл только для pub_quiz.

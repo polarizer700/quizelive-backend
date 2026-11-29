@@ -2,9 +2,11 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -227,16 +229,18 @@ func (r *ModerationRepository) ListFlags(ctx context.Context, statuses []entity.
 	flags := make([]entity.ModerationFlag, 0, len(rows))
 	for _, row := range rows {
 		flags = append(flags, entity.ModerationFlag{
-			ID:         row.ID,
-			StopWord:   row.StopWord,
-			QuizID:     row.QuizID,
-			QuizTitle:  row.QuizTitle,
-			QuestionID: uuidPtr(row.QuestionID),
-			Field:      entity.ModerationField(row.Field),
-			Excerpt:    row.Excerpt,
-			Status:     entity.ModerationFlagStatus(row.Status),
-			CreatedAt:  timeFrom(row.CreatedAt),
-			ResolvedAt: timePtr(row.ResolvedAt),
+			ID:             row.ID,
+			StopWord:       row.StopWord,
+			QuizID:         row.QuizID,
+			QuizTitle:      row.QuizTitle,
+			QuestionID:     uuidPtr(row.QuestionID),
+			Field:          entity.ModerationField(row.Field),
+			Excerpt:        row.Excerpt,
+			Status:         entity.ModerationFlagStatus(row.Status),
+			CreatedAt:      timeFrom(row.CreatedAt),
+			ResolvedAt:     timePtr(row.ResolvedAt),
+			FixDeadline:    timeFrom(row.FixDeadline),
+			QuestionHidden: row.QuestionHidden,
 		})
 	}
 
@@ -254,15 +258,16 @@ func (r *ModerationRepository) ResolveFlag(ctx context.Context, id uuid.UUID, st
 	}
 
 	return entity.ModerationFlag{
-		ID:         row.ID,
-		StopWordID: row.StopWordID,
-		QuizID:     row.QuizID,
-		QuestionID: uuidPtr(row.QuestionID),
-		Field:      entity.ModerationField(row.Field),
-		Excerpt:    row.Excerpt,
-		Status:     entity.ModerationFlagStatus(row.Status),
-		CreatedAt:  timeFrom(row.CreatedAt),
-		ResolvedAt: timePtr(row.ResolvedAt),
+		ID:          row.ID,
+		StopWordID:  row.StopWordID,
+		QuizID:      row.QuizID,
+		QuestionID:  uuidPtr(row.QuestionID),
+		Field:       entity.ModerationField(row.Field),
+		Excerpt:     row.Excerpt,
+		Status:      entity.ModerationFlagStatus(row.Status),
+		CreatedAt:   timeFrom(row.CreatedAt),
+		ResolvedAt:  timePtr(row.ResolvedAt),
+		FixDeadline: timeFrom(row.FixDeadline),
 	}, nil
 }
 
@@ -318,4 +323,71 @@ func (r *ModerationRepository) ListQuizOwners(ctx context.Context, ids []uuid.UU
 	}
 
 	return owners, nil
+}
+
+func (r *ModerationRepository) ListOpenFlagsForQuiz(ctx context.Context, quizID uuid.UUID) ([]entity.ModerationFlag, error) {
+	rows, err := r.q.ListOpenModerationFlagsByQuiz(ctx, quizID)
+	if err != nil {
+		return nil, mapDB(err)
+	}
+
+	flags := make([]entity.ModerationFlag, 0, len(rows))
+	for _, row := range rows {
+		flags = append(flags, entity.ModerationFlag{
+			ID:          row.ID,
+			StopWord:    row.StopWord,
+			QuizID:      quizID,
+			QuestionID:  uuidPtr(row.QuestionID),
+			Field:       entity.ModerationField(row.Field),
+			Excerpt:     row.Excerpt,
+			Status:      entity.FlagStatusOpen,
+			FixDeadline: timeFrom(row.FixDeadline),
+		})
+	}
+
+	return flags, nil
+}
+
+func (r *ModerationRepository) ListExpiredQuestionFlags(ctx context.Context) ([]entity.ModerationFlag, error) {
+	rows, err := r.q.ListExpiredQuestionFlags(ctx)
+	if err != nil {
+		return nil, mapDB(err)
+	}
+
+	flags := make([]entity.ModerationFlag, 0, len(rows))
+	for _, row := range rows {
+		flags = append(flags, entity.ModerationFlag{
+			ID:         row.ID,
+			QuizID:     row.QuizID,
+			QuestionID: uuidPtr(row.QuestionID),
+			Status:     entity.FlagStatusOpen,
+		})
+	}
+
+	return flags, nil
+}
+
+func (r *ModerationRepository) HideQuestions(ctx context.Context, ids []uuid.UUID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+
+	return mapDB(r.q.HideQuestionsByModeration(ctx, ids))
+}
+
+func (r *ModerationRepository) UnhideQuestion(ctx context.Context, questionID uuid.UUID) (uuid.UUID, bool, error) {
+	row, err := r.q.UnhideQuestionByModeration(ctx, questionID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, false, nil
+		}
+
+		return uuid.Nil, false, mapDB(err)
+	}
+
+	return row.QuizID, true, nil
+}
+
+func (r *ModerationRepository) ResetOpenFlagDeadlines(ctx context.Context, questionID uuid.UUID) error {
+	return mapDB(r.q.ResetOpenFlagDeadlinesByQuestion(ctx, pgUUIDPtr(&questionID)))
 }

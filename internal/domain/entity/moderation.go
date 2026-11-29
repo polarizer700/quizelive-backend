@@ -80,10 +80,14 @@ type StopWord struct {
 	CreatedAt time.Time
 }
 
+// ModerationFixWindow — сколько у владельца есть на исправление текста
+// после флага. По истечении вопрос со стоп-словом скрывается.
+const ModerationFixWindow = 24 * time.Hour
+
 // ModerationFlag — найденное совпадение стоп-слова с текстом игры.
 // StopWord и QuizTitle денормализованы для списка в админке.
 type ModerationFlag struct {
-	ID         uuid.UUID
+	ID        uuid.UUID
 	StopWordID uuid.UUID
 	StopWord   string
 	QuizID     uuid.UUID
@@ -94,6 +98,11 @@ type ModerationFlag struct {
 	Status     ModerationFlagStatus
 	CreatedAt  time.Time
 	ResolvedAt *time.Time
+	// FixDeadline — до этого момента владелец может исправить текст,
+	// потом вопрос со стоп-словом скрывается.
+	FixDeadline time.Time
+	// QuestionHidden — вопрос уже скрыт модерацией (дедлайн истёк).
+	QuestionHidden bool
 }
 
 // NormalizeStopWord приводит словарное слово к каноническому виду:

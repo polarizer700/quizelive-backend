@@ -189,6 +189,7 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 		repository.NewStopWordRepository(pool),
 		repository.NewModerationRepository(pool),
 		repository.NewNotificationRepository(pool),
+		repository.NewQuizRepository(pool),
 	)
 
 	return adminhttp.NewServer(

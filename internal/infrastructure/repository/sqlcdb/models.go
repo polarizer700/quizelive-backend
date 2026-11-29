@@ -43,16 +43,17 @@ type GameSession struct {
 }
 
 type ModerationFlag struct {
-	ID         uuid.UUID
-	StopWordID uuid.UUID
-	QuizID     uuid.UUID
-	QuestionID pgtype.UUID
-	Field      string
-	Excerpt    string
-	Status     string
-	CreatedAt  pgtype.Timestamptz
-	ResolvedAt pgtype.Timestamptz
-	ResolvedBy pgtype.UUID
+	ID          uuid.UUID
+	StopWordID  uuid.UUID
+	QuizID      uuid.UUID
+	QuestionID  pgtype.UUID
+	Field       string
+	Excerpt     string
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	ResolvedAt  pgtype.Timestamptz
+	ResolvedBy  pgtype.UUID
+	FixDeadline pgtype.Timestamptz
 }
 
 type Notification struct {
@@ -75,17 +76,18 @@ type PasswordReset struct {
 }
 
 type Question struct {
-	ID               uuid.UUID
-	QuizID           uuid.UUID
-	Position         int32
-	Type             string
-	Text             string
-	TimeLimitSec     int32
-	Points           int32
-	ImageKey         *string
-	ImageContentType *string
-	ImageSizeBytes   *int64
-	RoundID          uuid.UUID
+	ID                 uuid.UUID
+	QuizID             uuid.UUID
+	Position           int32
+	Type               string
+	Text               string
+	TimeLimitSec       int32
+	Points             int32
+	ImageKey           *string
+	ImageContentType   *string
+	ImageSizeBytes     *int64
+	RoundID            uuid.UUID
+	ModerationHiddenAt pgtype.Timestamptz
 }
 
 type Quiz struct {

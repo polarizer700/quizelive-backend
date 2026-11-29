@@ -37,15 +37,16 @@ func toUsers(users []entity.User) []openapi.User {
 
 func toQuiz(quiz entity.Quiz) openapi.Quiz {
 	return openapi.Quiz{
-		Id:              openapi_types.UUID(quiz.ID),
-		Title:           quiz.Title,
-		Description:     quiz.Description,
-		OwnerId:         openapi_types.UUID(quiz.OwnerID),
-		Status:          openapi.QuizStatus(quiz.Status),
-		GameType:        openapi.QuizGameType(quiz.GameType),
-		BreakAfterRound: quiz.BreakAfterRound,
-		CreatedAt:       quiz.CreatedAt,
-		UpdatedAt:       quiz.UpdatedAt,
+		Id:                  openapi_types.UUID(quiz.ID),
+		Title:               quiz.Title,
+		Description:         quiz.Description,
+		OwnerId:             openapi_types.UUID(quiz.OwnerID),
+		Status:              openapi.QuizStatus(quiz.Status),
+		GameType:            openapi.QuizGameType(quiz.GameType),
+		BreakAfterRound:     quiz.BreakAfterRound,
+		OpenModerationFlags: &quiz.OpenModerationFlags,
+		CreatedAt:           quiz.CreatedAt,
+		UpdatedAt:           quiz.UpdatedAt,
 	}
 }
 

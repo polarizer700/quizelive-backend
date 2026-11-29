@@ -103,13 +103,15 @@ FROM moderation_flags
 WHERE status = 'open';
 
 -- name: ListModerationFlags :many
-SELECT f.id, f.field, f.excerpt, f.status, f.created_at, f.resolved_at,
+SELECT f.id, f.field, f.excerpt, f.status, f.created_at, f.resolved_at, f.fix_deadline,
        sw.word AS stop_word,
        q.id AS quiz_id, q.title AS quiz_title,
-       f.question_id
+       f.question_id,
+       (qu.moderation_hidden_at IS NOT NULL)::bool AS question_hidden
 FROM moderation_flags f
 JOIN stop_words sw ON sw.id = f.stop_word_id
 JOIN quizzes q ON q.id = f.quiz_id
+LEFT JOIN questions qu ON qu.id = f.question_id
 WHERE (cardinality(sqlc.arg('statuses')::text[]) = 0 OR f.status = ANY(sqlc.arg('statuses')::text[]))
 ORDER BY f.created_at DESC, f.id DESC
 LIMIT sqlc.arg('row_limit') OFFSET sqlc.arg('row_offset');
@@ -125,7 +127,46 @@ SET status = $2,
     resolved_at = CASE WHEN $2 = 'open' THEN NULL ELSE now() END,
     resolved_by = CASE WHEN $2 = 'open' THEN NULL ELSE sqlc.narg('resolved_by')::uuid END
 WHERE id = $1
-RETURNING id, stop_word_id, quiz_id, question_id, field, excerpt, status, created_at, resolved_at, resolved_by;
+RETURNING id, stop_word_id, quiz_id, question_id, field, excerpt, status, created_at, resolved_at, resolved_by, fix_deadline;
+
+-- Открытые флаги игры для владельца: где нарушение и сколько осталось на исправление.
+-- name: ListOpenModerationFlagsByQuiz :many
+SELECT f.id, sw.word AS stop_word, f.field, f.excerpt, f.question_id, f.fix_deadline
+FROM moderation_flags f
+JOIN stop_words sw ON sw.id = f.stop_word_id
+WHERE f.quiz_id = $1 AND f.status = 'open'
+ORDER BY f.created_at, f.id;
+
+-- Просроченные открытые флаги по вопросам, которые ещё не скрыты.
+-- name: ListExpiredQuestionFlags :many
+SELECT f.id, f.quiz_id, f.question_id
+FROM moderation_flags f
+JOIN questions q ON q.id = f.question_id
+WHERE f.status = 'open'
+  AND f.question_id IS NOT NULL
+  AND f.fix_deadline <= now()
+  AND q.moderation_hidden_at IS NULL;
+
+-- name: HideQuestionsByModeration :exec
+UPDATE questions
+SET moderation_hidden_at = now()
+WHERE id = ANY(sqlc.arg('ids')::uuid[])
+  AND moderation_hidden_at IS NULL;
+
+-- Возврат вопроса после обращения в поддержку: снимает скрытие.
+-- name: UnhideQuestionByModeration :one
+UPDATE questions
+SET moderation_hidden_at = NULL
+WHERE id = $1
+  AND moderation_hidden_at IS NOT NULL
+RETURNING id, quiz_id;
+
+-- Возвращённому вопросу даём новый дедлайн на его открытых флагах —
+-- иначе ближайшая эскалация скроет его повторно.
+-- name: ResetOpenFlagDeadlinesByQuestion :exec
+UPDATE moderation_flags
+SET fix_deadline = now() + interval '24 hours'
+WHERE question_id = $1 AND status = 'open';
 
 -- Владельцы игр для уведомлений о новых флагах модерации.
 -- name: ListQuizOwners :many

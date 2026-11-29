@@ -124,6 +124,17 @@ type ModerationRepository interface {
 	UnpublishQuizzes(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	// ListQuizOwners — владельцы игр для уведомлений о новых флагах.
 	ListQuizOwners(ctx context.Context, ids []uuid.UUID) ([]QuizOwnerRef, error)
+	// ListOpenFlagsForQuiz — открытые флаги игры для владельца: слово, поле, дедлайн.
+	ListOpenFlagsForQuiz(ctx context.Context, quizID uuid.UUID) ([]entity.ModerationFlag, error)
+	// ListExpiredQuestionFlags — открытые флаги с истёкшим дедлайном по вопросам,
+	// которые ещё не скрыты.
+	ListExpiredQuestionFlags(ctx context.Context) ([]entity.ModerationFlag, error)
+	// HideQuestions скрывает вопросы: правки и видимость блокируются до возврата админом.
+	HideQuestions(ctx context.Context, ids []uuid.UUID) error
+	// UnhideQuestion возвращает скрытый вопрос. restored=false — скрытия не было.
+	UnhideQuestion(ctx context.Context, questionID uuid.UUID) (quizID uuid.UUID, restored bool, err error)
+	// ResetOpenFlagDeadlines даёт возвращённому вопросу новый дедлайн на открытых флагах.
+	ResetOpenFlagDeadlines(ctx context.Context, questionID uuid.UUID) error
 }
 
 type GameSessionRepository interface {

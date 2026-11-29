@@ -9,7 +9,9 @@ FROM quizzes
 WHERE id = $1;
 
 -- name: ListQuizzes :many
-SELECT id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at
+SELECT id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at,
+       (SELECT COUNT(*) FROM moderation_flags mf
+        WHERE mf.quiz_id = quizzes.id AND mf.status = 'open')::bigint AS open_flags
 FROM quizzes
 WHERE (sqlc.narg('owner_id')::uuid IS NULL OR owner_id = sqlc.narg('owner_id'))
   AND (cardinality(sqlc.arg('statuses')::text[]) = 0 OR status = ANY(sqlc.arg('statuses')::text[]))
