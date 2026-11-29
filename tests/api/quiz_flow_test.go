@@ -257,6 +257,7 @@ func doJSON(t *testing.T, client *http.Client, method, url, access string, body 
 		reader = bytes.NewReader(raw)
 	}
 
+	// #nosec G704 -- тестовый хелпер: url всегда адрес локального httptest-сервера
 	req, err := http.NewRequest(method, url, reader)
 	if err != nil {
 		t.Fatal(err)
@@ -270,6 +271,7 @@ func doJSON(t *testing.T, client *http.Client, method, url, access string, body 
 		req.Header.Set("Authorization", "Bearer "+access)
 	}
 
+	// #nosec G704 -- тестовый хелпер: запрос идёт только на локальный httptest-сервер
 	res, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
