@@ -411,7 +411,9 @@ type RestoredQuestion struct {
 
 // Round defines model for Round.
 type Round struct {
-	Id openapi_types.UUID `json:"id"`
+	// Config Произвольный JSON-конфиг раунда. Для своей игры здесь хранится сетка номиналов.
+	Config map[string]interface{} `json:"config"`
+	Id     openapi_types.UUID     `json:"id"`
 
 	// Mechanic Механика раунда: standard — вопросы по очереди, matching — вопрос на сопоставление,
 	// blitz — быстрый раунд, board_column — колонка доски в своей игре.
@@ -424,6 +426,9 @@ type Round struct {
 
 // RoundInput defines model for RoundInput.
 type RoundInput struct {
+	// Config Произвольный JSON-конфиг раунда. Для своей игры здесь сетка номиналов.
+	Config *map[string]interface{} `json:"config,omitempty"`
+
 	// Mechanic Механика раунда: standard — вопросы по очереди, matching — вопрос на сопоставление,
 	// blitz — быстрый раунд, board_column — колонка доски в своей игре.
 	Mechanic RoundMechanic `json:"mechanic"`

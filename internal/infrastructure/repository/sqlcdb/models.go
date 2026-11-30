@@ -123,6 +123,9 @@ type Question struct {
 	ImageSizeBytes     *int64
 	RoundID            uuid.UUID
 	ModerationHiddenAt pgtype.Timestamptz
+	AudioKey           *string
+	AudioContentType   *string
+	AudioSizeBytes     *int64
 }
 
 type Quiz struct {

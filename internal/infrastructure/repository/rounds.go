@@ -40,6 +40,7 @@ func (r *RoundRepository) Create(ctx context.Context, round entity.Round) (entit
 		Title:    round.Title,
 		Position: position,
 		Mechanic: string(round.Mechanic),
+		Config:   round.Config,
 	})
 	if err != nil {
 		return entity.Round{}, mapDB(err)
@@ -69,15 +70,15 @@ func (r *RoundRepository) ListByQuiz(ctx context.Context, quizID uuid.UUID) ([]e
 
 	out := make([]entity.Round, 0, len(rows))
 	for _, row := range rows {
-		round := entity.Round{
+		out = append(out, entity.Round{
 			ID:             row.ID,
 			QuizID:         row.QuizID,
 			Title:          row.Title,
 			Position:       int(row.Position),
 			Mechanic:       entity.RoundMechanic(row.Mechanic),
+			Config:         row.Config,
 			QuestionsCount: int(row.QuestionsCount),
-		}
-		out = append(out, round)
+		})
 	}
 
 	return out, nil
@@ -89,6 +90,7 @@ func (r *RoundRepository) Update(ctx context.Context, round entity.Round) (entit
 		QuizID:   round.QuizID,
 		Title:    round.Title,
 		Mechanic: string(round.Mechanic),
+		Config:   round.Config,
 	})
 	if err != nil {
 		return entity.Round{}, mapDB(err)
@@ -173,5 +175,6 @@ func toRound(row sqlcdb.Round) entity.Round {
 		Title:    row.Title,
 		Position: int(row.Position),
 		Mechanic: entity.RoundMechanic(row.Mechanic),
+		Config:   row.Config,
 	}
 }

@@ -1018,7 +1018,7 @@ components:
         blitz — быстрый раунд, board_column — колонка доски в своей игре.
     Round:
       type: object
-      required: [id, quiz_id, title, position, mechanic, questions_count]
+      required: [id, quiz_id, title, position, mechanic, questions_count, config]
       properties:
         id:
           type: string
@@ -1035,6 +1035,10 @@ components:
         questions_count:
           type: integer
           format: int64
+        config:
+          type: object
+          additionalProperties: true
+          description: Произвольный JSON-конфиг раунда. Для своей игры здесь хранится сетка номиналов.
     RoundInput:
       type: object
       required: [title, mechanic]
@@ -1045,6 +1049,10 @@ components:
           maxLength: 100
         mechanic:
           $ref: "#/components/schemas/RoundMechanic"
+        config:
+          type: object
+          additionalProperties: true
+          description: Произвольный JSON-конфиг раунда. Для своей игры здесь сетка номиналов.
     ReorderRoundsRequest:
       type: object
       required: [round_ids]

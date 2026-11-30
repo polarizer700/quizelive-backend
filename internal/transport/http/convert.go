@@ -1,6 +1,8 @@
 package adminhttp
 
 import (
+	"encoding/json"
+
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -154,7 +156,21 @@ func toRound(round entity.Round) openapi.Round {
 		Position:       round.Position,
 		Mechanic:       openapi.RoundMechanic(round.Mechanic),
 		QuestionsCount: int64(round.QuestionsCount),
+		Config:         roundConfigMap(round.Config),
 	}
+}
+
+func roundConfigMap(config []byte) map[string]interface{} {
+	if len(config) == 0 {
+		return map[string]interface{}{}
+	}
+
+	var result map[string]interface{}
+	if err := json.Unmarshal(config, &result); err != nil {
+		return map[string]interface{}{}
+	}
+
+	return result
 }
 
 func toRounds(rounds []entity.Round) []openapi.Round {

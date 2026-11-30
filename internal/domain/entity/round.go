@@ -60,6 +60,8 @@ type Round struct {
 	Title    string
 	Position int
 	Mechanic RoundMechanic
+	// Config — произвольный JSON-конфиг раунда. Для своей игры здесь хранится сетка номиналов.
+	Config []byte
 	// QuestionsCount заполняется только при чтении списка — для отображения.
 	QuestionsCount int
 }

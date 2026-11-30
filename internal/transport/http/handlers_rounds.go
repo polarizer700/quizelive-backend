@@ -2,6 +2,7 @@ package adminhttp
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 
@@ -26,6 +27,7 @@ func (s *Server) CreateRound(ctx context.Context, request openapi.CreateRoundReq
 	round, err := s.rounds.Create(ctx, uuidFrom(request.QuizId), entity.Round{
 		Title:    request.Body.Title,
 		Mechanic: entity.RoundMechanic(request.Body.Mechanic),
+		Config:   configBytes(request.Body.Config),
 	})
 	if err != nil {
 		return nil, err
@@ -42,6 +44,7 @@ func (s *Server) UpdateRound(ctx context.Context, request openapi.UpdateRoundReq
 	round, err := s.rounds.Update(ctx, uuidFrom(request.QuizId), uuidFrom(request.RoundId), entity.Round{
 		Title:    request.Body.Title,
 		Mechanic: entity.RoundMechanic(request.Body.Mechanic),
+		Config:   configBytes(request.Body.Config),
 	})
 	if err != nil {
 		return nil, err
@@ -74,4 +77,17 @@ func (s *Server) ReorderRounds(ctx context.Context, request openapi.ReorderRound
 	}
 
 	return openapi.ReorderRounds200JSONResponse(toRounds(rounds)), nil
+}
+
+func configBytes(config *map[string]interface{}) []byte {
+	if config == nil || len(*config) == 0 {
+		return nil
+	}
+
+	data, err := json.Marshal(*config)
+	if err != nil {
+		return nil
+	}
+
+	return data
 }

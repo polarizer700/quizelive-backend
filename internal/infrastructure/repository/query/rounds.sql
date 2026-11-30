@@ -1,6 +1,6 @@
 -- name: CreateRound :one
-INSERT INTO rounds (quiz_id, title, position, mechanic)
-VALUES ($1, $2, $3, $4)
+INSERT INTO rounds (quiz_id, title, position, mechanic, config)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING id, quiz_id, title, position, mechanic, config;
 
 -- name: NextRoundPosition :one
@@ -16,7 +16,7 @@ WHERE id = $1
   AND quiz_id = $2;
 
 -- name: ListRoundsByQuiz :many
-SELECT r.id, r.quiz_id, r.title, r.position, r.mechanic,
+SELECT r.id, r.quiz_id, r.title, r.position, r.mechanic, r.config,
        (SELECT COUNT(*) FROM questions q WHERE q.round_id = r.id)::bigint AS questions_count
 FROM rounds r
 WHERE r.quiz_id = $1
@@ -26,7 +26,8 @@ ORDER BY r.position;
 -- name: UpdateRound :one
 UPDATE rounds
 SET title = $3,
-    mechanic = $4
+    mechanic = $4,
+    config = $5
 WHERE id = $1
   AND quiz_id = $2
 RETURNING id, quiz_id, title, position, mechanic, config;
