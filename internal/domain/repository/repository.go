@@ -77,6 +77,15 @@ type QuizRepository interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
+type BillingRepository interface {
+	CreatePendingOrder(ctx context.Context, order entity.BillingOrder) (entity.BillingOrder, error)
+	GetOrder(ctx context.Context, id, userID uuid.UUID) (entity.BillingOrder, error)
+	GetOrderByInvoice(ctx context.Context, invoiceID int64) (entity.BillingOrder, error)
+	MarkOrderPaid(ctx context.Context, invoiceID, amountKopecks int64) (entity.BillingOrder, error)
+	HasEntitlement(ctx context.Context, userID, quizID uuid.UUID) (bool, error)
+	ListPurchasedGames(ctx context.Context, userID uuid.UUID) ([]entity.PublicGame, error)
+}
+
 type AnalyticsRepository interface {
 	Record(ctx context.Context, event entity.AnalyticsEvent) error
 	RegisterUser(ctx context.Context, userID uuid.UUID, visitID *uuid.UUID, registeredAt time.Time) error

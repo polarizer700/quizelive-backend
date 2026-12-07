@@ -328,6 +328,61 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublicGameList"
+  /api/v1/billing/checkout:
+    post:
+      operationId: createCheckout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCheckoutRequest"
+      responses:
+        "200":
+          description: Заказ создан или найден ожидающий оплаты
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillingCheckout"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/billing/orders/{orderId}:
+    parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getBillingOrder
+      responses:
+        "200":
+          description: Заказ текущего пользователя
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillingOrder"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/billing/library:
+    get:
+      operationId: getBillingLibrary
+      responses:
+        "200":
+          description: Купленные игры текущего пользователя
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicGameList"
         "401":
           $ref: "#/components/responses/Unauthorized"
   /api/v1/categories:
@@ -1219,9 +1274,62 @@ components:
         - quiz — викторина, вопросы подряд;
         - pub_quiz — квиз, вопросы сгруппированы категориями в раунды, возможен перерыв;
         - jeopardy — своя игра, категории как темы.
+    CheckoutSource:
+      type: string
+      enum: [admin, landing]
+    BillingOrderStatus:
+      type: string
+      enum: [pending, paid, refunded]
+    BillingOrder:
+      type: object
+      required: [id, invoice_id, quiz_id, title, amount_kopecks, status, source, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: integer
+          format: int64
+        quiz_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        amount_kopecks:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/BillingOrderStatus"
+        source:
+          $ref: "#/components/schemas/CheckoutSource"
+        created_at:
+          type: string
+          format: date-time
+        paid_at:
+          type: string
+          format: date-time
+    CreateCheckoutRequest:
+      type: object
+      required: [quiz_id, source]
+      properties:
+        quiz_id:
+          type: string
+          format: uuid
+        source:
+          $ref: "#/components/schemas/CheckoutSource"
+    BillingCheckout:
+      allOf:
+        - $ref: "#/components/schemas/BillingOrder"
+        - type: object
+          required: [payment_url]
+          properties:
+            payment_url:
+              type: string
+              format: uri
     Quiz:
       type: object
-      required: [id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at]
+      required: [id, title, description, owner_id, status, game_type, break_after_round, price_kopecks, created_at, updated_at]
       properties:
         id:
           type: string
@@ -1242,6 +1350,10 @@ components:
           minimum: 0
           maximum: 10
           description: После какого раунда перерыв (только для pub_quiz; 0 — без перерыва)
+        price_kopecks:
+          type: integer
+          format: int64
+          minimum: 0
         open_moderation_flags:
           type: integer
           minimum: 0
@@ -1265,7 +1377,7 @@ components:
           format: int64
     PublicGame:
       type: object
-      required: [id, title, description, owner_id, game_type, questions_count, created_at]
+      required: [id, title, description, owner_id, game_type, questions_count, price_kopecks, created_at]
       properties:
         id:
           type: string
@@ -1281,6 +1393,10 @@ components:
           $ref: "#/components/schemas/QuizGameType"
         questions_count:
           type: integer
+          minimum: 0
+        price_kopecks:
+          type: integer
+          format: int64
           minimum: 0
         created_at:
           type: string
@@ -1331,6 +1447,10 @@ components:
           type: integer
           minimum: 0
           maximum: 10
+        price_kopecks:
+          type: integer
+          format: int64
+          minimum: 0
     HostToken:
       type: object
       required: [token, expires_in]

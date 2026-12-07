@@ -20,6 +20,7 @@ import (
 	"github.com/polarizer700/quizelive-backend/internal/infrastructure/logging"
 	"github.com/polarizer700/quizelive-backend/internal/infrastructure/mail"
 	inframedia "github.com/polarizer700/quizelive-backend/internal/infrastructure/media"
+	"github.com/polarizer700/quizelive-backend/internal/infrastructure/payment"
 	"github.com/polarizer700/quizelive-backend/internal/infrastructure/repository"
 	adminhttp "github.com/polarizer700/quizelive-backend/internal/transport/http"
 	wsgame "github.com/polarizer700/quizelive-backend/internal/transport/ws"
@@ -36,6 +37,7 @@ func Module() fx.Option {
 		fx.Provide(repository.NewAnalyticsRepository),
 		fx.Provide(repository.NewRefreshTokenRepository),
 		fx.Provide(repository.NewQuizRepository),
+		fx.Provide(repository.NewBillingRepository),
 		fx.Provide(repository.NewQuestionRepository),
 		fx.Provide(repository.NewRoundRepository),
 		fx.Provide(repository.NewEmailVerificationRepository),
@@ -49,6 +51,7 @@ func Module() fx.Option {
 		fx.Provide(asEmailVerificationRepository),
 		fx.Provide(asPasswordResetRepository),
 		fx.Provide(asQuizRepository),
+		fx.Provide(asBillingRepository),
 		fx.Provide(asQuestionRepository),
 		fx.Provide(asRoundRepository),
 		fx.Provide(asStopWordRepository),
@@ -59,12 +62,15 @@ func Module() fx.Option {
 		fx.Provide(asTokenIssuer),
 		fx.Provide(newMailer),
 		fx.Provide(newMediaStore),
+		fx.Provide(payment.NewRobokassa),
+		fx.Provide(asPaymentProvider),
 		fx.Provide(newAuth),
 		fx.Provide(usecase.NewAnalytics),
 		fx.Provide(usecase.NewUsers),
 		fx.Provide(usecase.NewModeration),
 		fx.Provide(usecase.NewNotifications),
 		fx.Provide(usecase.NewQuizzes),
+		fx.Provide(usecase.NewBilling),
 		fx.Provide(usecase.NewQuestions),
 		fx.Provide(usecase.NewRounds),
 		fx.Provide(newHTTPServer),
@@ -154,6 +160,12 @@ func asPasswordResetRepository(repo *repository.PasswordResetRepository) domainr
 
 func asQuizRepository(repo *repository.QuizRepository) domainrepo.QuizRepository { return repo }
 
+func asBillingRepository(repo *repository.BillingRepository) domainrepo.BillingRepository {
+	return repo
+}
+
+func asPaymentProvider(provider *payment.Robokassa) usecase.PaymentProvider { return provider }
+
 func asQuestionRepository(repo *repository.QuestionRepository) domainrepo.QuestionRepository {
 	return repo
 }
@@ -189,6 +201,7 @@ func newHTTPServer(
 	authn *usecase.Auth,
 	users *usecase.Users,
 	quizzes *usecase.Quizzes,
+	billing *usecase.Billing,
 	questions *usecase.Questions,
 	rounds *usecase.Rounds,
 	moderation *usecase.Moderation,
@@ -200,6 +213,7 @@ func newHTTPServer(
 		authn,
 		users,
 		quizzes,
+		billing,
 		questions,
 		rounds,
 		moderation,
@@ -210,6 +224,7 @@ func newHTTPServer(
 		cfg.CORSOrigins(),
 		cfg.MediaDir,
 		cfg.AppEnv == "local",
+		cfg.PublicAppURL,
 	).Handler()
 
 	return &http.Server{

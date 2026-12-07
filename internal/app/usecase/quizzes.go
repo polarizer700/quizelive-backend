@@ -16,13 +16,14 @@ import (
 
 type Quizzes struct {
 	quizzes   repository.QuizRepository
+	billing   repository.BillingRepository
 	issuer    auth.TokenIssuer
 	scanner   QuizScanner
 	analytics repository.AnalyticsRepository
 }
 
-func NewQuizzes(quizzes repository.QuizRepository, issuer auth.TokenIssuer, scanner QuizScanner, analytics repository.AnalyticsRepository) *Quizzes {
-	return &Quizzes{quizzes: quizzes, issuer: issuer, scanner: scanner, analytics: analytics}
+func NewQuizzes(quizzes repository.QuizRepository, billing repository.BillingRepository, issuer auth.TokenIssuer, scanner QuizScanner, analytics repository.AnalyticsRepository) *Quizzes {
+	return &Quizzes{quizzes: quizzes, billing: billing, issuer: issuer, scanner: scanner, analytics: analytics}
 }
 
 // rescanQuietly перепроверяет игру на стоп-слова после правки.
@@ -121,12 +122,8 @@ func (q *Quizzes) List(ctx context.Context, statusesRaw, gameTypesRaw, categorie
 	return q.quizzes.List(ctx, filter)
 }
 
-// ListPublic отдаёт каталог опубликованных игр — виден всем ролям.
+// ListPublic отдаёт безопасный каталог опубликованных игр без авторизации.
 func (q *Quizzes) ListPublic(ctx context.Context, gameTypesRaw, categories []string, search string, limit, offset int) ([]entity.PublicGame, int64, error) {
-	if _, err := identity.Require(ctx); err != nil {
-		return nil, 0, err
-	}
-
 	page, err := normalizePage(limit, offset)
 	if err != nil {
 		return nil, 0, err
@@ -164,6 +161,7 @@ type QuizUpdate struct {
 	Status          *entity.QuizStatus
 	GameType        *entity.QuizGameType
 	BreakAfterRound *int
+	PriceKopecks    *int64
 }
 
 func (q *Quizzes) Update(ctx context.Context, id uuid.UUID, patch QuizUpdate) (entity.Quiz, error) {
@@ -219,6 +217,12 @@ func (q *Quizzes) Update(ctx context.Context, id uuid.UUID, patch QuizUpdate) (e
 	breakAfterRound := quiz.BreakAfterRound
 	if patch.BreakAfterRound != nil {
 		breakAfterRound = *patch.BreakAfterRound
+	}
+	if patch.PriceKopecks != nil {
+		if *patch.PriceKopecks < 0 {
+			return entity.Quiz{}, domain.FieldErrorf("price_kopecks", "invalid", "price cannot be negative")
+		}
+		quiz.PriceKopecks = *patch.PriceKopecks
 	}
 
 	if err := entity.NormalizeGameConfig(gameType, breakAfterRound); err != nil {
@@ -308,11 +312,23 @@ func (q *Quizzes) IssueHostToken(ctx context.Context, id uuid.UUID) (HostToken, 
 		return HostToken{}, &domain.ConflictError{Message: "quiz is not published"}
 	}
 
-	if !entity.CanIssueHostToken(actor.Role, actor.UserID, quiz.OwnerID, quiz.Status) {
+	if entity.CanIssueHostToken(actor.Role, actor.UserID, quiz.OwnerID, quiz.Status, quiz.PriceKopecks) {
+		return q.issueHostToken(actor, quiz.ID)
+	}
+
+	owned, err := q.billing.HasEntitlement(ctx, actor.UserID, quiz.ID)
+	if err != nil {
+		return HostToken{}, err
+	}
+	if !owned {
 		return HostToken{}, domain.ErrForbidden
 	}
 
-	token, expiresIn, err := q.issuer.IssueHost(entity.User{ID: actor.UserID, Role: actor.Role}, quiz.ID)
+	return q.issueHostToken(actor, quiz.ID)
+}
+
+func (q *Quizzes) issueHostToken(actor identity.Identity, quizID uuid.UUID) (HostToken, error) {
+	token, expiresIn, err := q.issuer.IssueHost(entity.User{ID: actor.UserID, Role: actor.Role}, quizID)
 	if err != nil {
 		return HostToken{}, err
 	}

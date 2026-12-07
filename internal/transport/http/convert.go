@@ -46,6 +46,7 @@ func toQuiz(quiz entity.Quiz) openapi.Quiz {
 		Status:              openapi.QuizStatus(quiz.Status),
 		GameType:            openapi.QuizGameType(quiz.GameType),
 		BreakAfterRound:     quiz.BreakAfterRound,
+		PriceKopecks:        quiz.PriceKopecks,
 		OpenModerationFlags: &quiz.OpenModerationFlags,
 		CreatedAt:           quiz.CreatedAt,
 		UpdatedAt:           quiz.UpdatedAt,
@@ -60,7 +61,37 @@ func toPublicGame(game entity.PublicGame) openapi.PublicGame {
 		OwnerId:        openapi_types.UUID(game.OwnerID),
 		GameType:       openapi.QuizGameType(game.GameType),
 		QuestionsCount: game.QuestionsCount,
+		PriceKopecks:   game.PriceKopecks,
 		CreatedAt:      game.CreatedAt,
+	}
+}
+
+func toBillingOrder(order entity.BillingOrder) openapi.BillingOrder {
+	return openapi.BillingOrder{
+		Id:            openapi_types.UUID(order.ID),
+		InvoiceId:     order.InvoiceID,
+		QuizId:        openapi_types.UUID(order.QuizID),
+		Title:         order.TitleSnapshot,
+		AmountKopecks: order.AmountKopecks,
+		Status:        openapi.BillingOrderStatus(order.Status),
+		Source:        openapi.CheckoutSource(order.Source),
+		CreatedAt:     order.CreatedAt,
+		PaidAt:        order.PaidAt,
+	}
+}
+
+func toBillingCheckout(checkout entity.Checkout) openapi.BillingCheckout {
+	return openapi.BillingCheckout{
+		Id:            openapi_types.UUID(checkout.Order.ID),
+		InvoiceId:     checkout.Order.InvoiceID,
+		QuizId:        openapi_types.UUID(checkout.Order.QuizID),
+		Title:         checkout.Order.TitleSnapshot,
+		AmountKopecks: checkout.Order.AmountKopecks,
+		Status:        openapi.BillingOrderStatus(checkout.Order.Status),
+		Source:        openapi.CheckoutSource(checkout.Order.Source),
+		CreatedAt:     checkout.Order.CreatedAt,
+		PaidAt:        checkout.Order.PaidAt,
+		PaymentUrl:    checkout.PaymentURL,
 	}
 }
 

@@ -32,6 +32,55 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H '${{ secrets.VPS_HOST }}' >> ~/.ssh/known_hosts
 
+      - name: Configure Robokassa
+        env:
+          KASSA_MERCHANT_LOGIN: ${{ vars.KASSA_MERCHANT_LOGIN }}
+          KASSA_PASSWORD_1: ${{ secrets.KASSA_PASSWORD_1 }}
+          KASSA_PASSWORD_2: ${{ secrets.KASSA_PASSWORD_2 }}
+          KASSA_TEST_MODE: ${{ vars.KASSA_TEST_MODE }}
+        run: |
+          test -n "$KASSA_MERCHANT_LOGIN"
+          test -n "$KASSA_PASSWORD_1"
+          test -n "$KASSA_PASSWORD_2"
+          test "$KASSA_TEST_MODE" = "true" -o "$KASSA_TEST_MODE" = "false"
+          export KASSA_MERCHANT_LOGIN_B64="$(printf '%s' "$KASSA_MERCHANT_LOGIN" | base64)"
+          export KASSA_PASSWORD_1_B64="$(printf '%s' "$KASSA_PASSWORD_1" | base64)"
+          export KASSA_PASSWORD_2_B64="$(printf '%s' "$KASSA_PASSWORD_2" | base64)"
+          export KASSA_TEST_MODE_B64="$(printf '%s' "$KASSA_TEST_MODE" | base64)"
+          export PUBLIC_LANDING_URL_B64="$(printf '%s' 'https://quizlive.ru' | base64)"
+          for i in 1 2 3; do
+            ssh -i ~/.ssh/deploy_key ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} "
+              set -e
+              export KASSA_MERCHANT_LOGIN_B64='$KASSA_MERCHANT_LOGIN_B64'
+              export KASSA_PASSWORD_1_B64='$KASSA_PASSWORD_1_B64'
+              export KASSA_PASSWORD_2_B64='$KASSA_PASSWORD_2_B64'
+              export KASSA_TEST_MODE_B64='$KASSA_TEST_MODE_B64'
+              export PUBLIC_LANDING_URL_B64='$PUBLIC_LANDING_URL_B64'
+              python3 -c 'import base64, os
+          from pathlib import Path
+          path = Path("/etc/quizelive.env")
+          keys = ("KASSA_MERCHANT_LOGIN", "KASSA_PASSWORD_1", "KASSA_PASSWORD_2", "KASSA_TEST_MODE", "PUBLIC_LANDING_URL")
+          values = {key: base64.b64decode(os.environ[key + "_B64"]).decode() for key in keys}
+          values["KASSA_HASH_ALGORITHM"] = "sha256"
+          keys += ("KASSA_HASH_ALGORITHM",)
+          found = set()
+          result = []
+          for line in path.read_text().splitlines():
+              key = line.split("=", 1)[0] if "=" in line else ""
+              if key in values:
+                  result.append(key + "=" + values[key])
+                  found.add(key)
+              else:
+                  result.append(line)
+          for key in keys:
+              if key not in found:
+                  result.append(key + "=" + values[key])
+          path.write_text("\n".join(result) + "\n")'
+            " && exit 0
+            echo "Robokassa configuration attempt $i failed, retrying..."; sleep 5
+          done
+          exit 1
+
       - name: Upload binaries to staging dir
         run: |
           for i in 1 2 3; do

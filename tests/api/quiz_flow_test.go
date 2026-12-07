@@ -21,6 +21,7 @@ import (
 	infraauth "github.com/polarizer700/quizelive-backend/internal/infrastructure/auth"
 	"github.com/polarizer700/quizelive-backend/internal/infrastructure/mail"
 	inframedia "github.com/polarizer700/quizelive-backend/internal/infrastructure/media"
+	"github.com/polarizer700/quizelive-backend/internal/infrastructure/payment"
 	pgdb "github.com/polarizer700/quizelive-backend/internal/infrastructure/postgres"
 	"github.com/polarizer700/quizelive-backend/internal/infrastructure/repository"
 	adminhttp "github.com/polarizer700/quizelive-backend/internal/transport/http"
@@ -160,7 +161,7 @@ func TestPublishedQuizHostToken(t *testing.T) {
 	}
 }
 
-func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
+func newAPI(t *testing.T, pool *pgxpool.Pool, options ...func(*config.Config)) http.Handler {
 	t.Helper()
 
 	cfg := &config.Config{
@@ -168,6 +169,9 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 		AccessTTL:  15 * time.Minute,
 		RefreshTTL: time.Hour,
 		HostTTL:    2 * time.Minute,
+	}
+	for _, option := range options {
+		option(cfg)
 	}
 
 	hasher, err := infraauth.NewHasher()
@@ -192,6 +196,8 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 		repository.NewQuizRepository(pool),
 	)
 	analytics := repository.NewAnalyticsRepository(pool)
+	billingRepository := repository.NewBillingRepository(pool)
+	quizRepository := repository.NewQuizRepository(pool)
 
 	return adminhttp.NewServer(
 		usecase.NewAuth(
@@ -208,7 +214,8 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 			"http://localhost:5173",
 		),
 		users,
-		usecase.NewQuizzes(repository.NewQuizRepository(pool), tokens, moderation, analytics),
+		usecase.NewQuizzes(quizRepository, billingRepository, tokens, moderation, analytics),
+		usecase.NewBilling(quizRepository, billingRepository, payment.NewRobokassa(cfg)),
 		usecase.NewQuestions(
 			repository.NewQuizRepository(pool),
 			repository.NewQuestionRepository(pool),
@@ -232,6 +239,7 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) http.Handler {
 		[]string{"http://localhost"},
 		t.TempDir(),
 		true,
+		"http://localhost:5173",
 	).Handler()
 }
 

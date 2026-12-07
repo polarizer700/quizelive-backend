@@ -71,19 +71,27 @@ func TestCanIssueHostToken(t *testing.T) {
 	owner := mustID(t, "11111111-1111-1111-1111-111111111111")
 	other := mustID(t, "22222222-2222-2222-2222-222222222222")
 
-	if CanIssueHostToken(RoleHost, other, owner, QuizStatusDraft) {
+	if CanIssueHostToken(RoleHost, other, owner, QuizStatusDraft, 0) {
 		t.Fatal("host must not open a draft")
 	}
 
-	if !CanIssueHostToken(RoleHost, other, owner, QuizStatusPublished) {
-		t.Fatal("host can open a published quiz")
+	if !CanIssueHostToken(RoleHost, other, owner, QuizStatusPublished, 0) {
+		t.Fatal("host can open a free published quiz")
 	}
 
-	if !CanIssueHostToken(RoleEditor, other, owner, QuizStatusPublished) {
-		t.Fatal("any user can host someone else's published quiz")
+	if CanIssueHostToken(RoleEditor, other, owner, QuizStatusPublished, 49900) {
+		t.Fatal("paid quiz requires an entitlement")
 	}
 
-	if CanIssueHostToken(RoleEditor, owner, owner, QuizStatusDraft) {
+	if !CanIssueHostToken(RoleEditor, owner, owner, QuizStatusPublished, 49900) {
+		t.Fatal("owner can host their paid quiz")
+	}
+
+	if !CanIssueHostToken(RoleAdmin, other, owner, QuizStatusPublished, 49900) {
+		t.Fatal("admin can host a paid quiz")
+	}
+
+	if CanIssueHostToken(RoleEditor, owner, owner, QuizStatusDraft, 0) {
 		t.Fatal("owner must not open a draft")
 	}
 }

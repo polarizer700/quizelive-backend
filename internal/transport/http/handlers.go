@@ -343,6 +343,10 @@ func (s *Server) UpdateQuiz(ctx context.Context, request openapi.UpdateQuizReque
 		breakAfterRound := *request.Body.BreakAfterRound
 		patch.BreakAfterRound = &breakAfterRound
 	}
+	if request.Body.PriceKopecks != nil {
+		priceKopecks := *request.Body.PriceKopecks
+		patch.PriceKopecks = &priceKopecks
+	}
 
 	quiz, err := s.quizzes.Update(ctx, uuidFrom(request.QuizId), patch)
 	if err != nil {

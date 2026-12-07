@@ -74,7 +74,7 @@ func (q *Queries) CountQuizzes(ctx context.Context, arg CountQuizzesParams) (int
 const createQuiz = `-- name: CreateQuiz :one
 INSERT INTO quizzes (title, description, owner_id, status, game_type, break_after_round)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at
+RETURNING id, title, description, owner_id, status, game_type, break_after_round, price_kopecks, created_at, updated_at
 `
 
 type CreateQuizParams struct {
@@ -94,6 +94,7 @@ type CreateQuizRow struct {
 	Status          string
 	GameType        string
 	BreakAfterRound int32
+	PriceKopecks    int64
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 }
@@ -116,6 +117,7 @@ func (q *Queries) CreateQuiz(ctx context.Context, arg CreateQuizParams) (CreateQ
 		&i.Status,
 		&i.GameType,
 		&i.BreakAfterRound,
+		&i.PriceKopecks,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -133,7 +135,7 @@ func (q *Queries) DeleteQuiz(ctx context.Context, id uuid.UUID) error {
 }
 
 const getQuiz = `-- name: GetQuiz :one
-SELECT id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at
+SELECT id, title, description, owner_id, status, game_type, break_after_round, price_kopecks, created_at, updated_at
 FROM quizzes
 WHERE id = $1
 `
@@ -146,6 +148,7 @@ type GetQuizRow struct {
 	Status          string
 	GameType        string
 	BreakAfterRound int32
+	PriceKopecks    int64
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 }
@@ -161,6 +164,7 @@ func (q *Queries) GetQuiz(ctx context.Context, id uuid.UUID) (GetQuizRow, error)
 		&i.Status,
 		&i.GameType,
 		&i.BreakAfterRound,
+		&i.PriceKopecks,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -168,7 +172,7 @@ func (q *Queries) GetQuiz(ctx context.Context, id uuid.UUID) (GetQuizRow, error)
 }
 
 const listPublicGames = `-- name: ListPublicGames :many
-SELECT q.id, q.title, q.description, q.owner_id, q.game_type, q.created_at,
+SELECT q.id, q.title, q.description, q.owner_id, q.game_type, q.created_at, q.price_kopecks,
        (SELECT COUNT(*) FROM questions WHERE quiz_id = q.id)::bigint AS questions_count
 FROM quizzes q
 WHERE q.status = 'published'
@@ -197,6 +201,7 @@ type ListPublicGamesRow struct {
 	OwnerID        uuid.UUID
 	GameType       string
 	CreatedAt      pgtype.Timestamptz
+	PriceKopecks   int64
 	QuestionsCount int64
 }
 
@@ -222,6 +227,7 @@ func (q *Queries) ListPublicGames(ctx context.Context, arg ListPublicGamesParams
 			&i.OwnerID,
 			&i.GameType,
 			&i.CreatedAt,
+			&i.PriceKopecks,
 			&i.QuestionsCount,
 		); err != nil {
 			return nil, err
@@ -235,7 +241,7 @@ func (q *Queries) ListPublicGames(ctx context.Context, arg ListPublicGamesParams
 }
 
 const listQuizzes = `-- name: ListQuizzes :many
-SELECT id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at,
+SELECT id, title, description, owner_id, status, game_type, break_after_round, price_kopecks, created_at, updated_at,
        (SELECT COUNT(*) FROM moderation_flags mf
         WHERE mf.quiz_id = quizzes.id AND mf.status = 'open')::bigint AS open_flags
 FROM quizzes
@@ -269,6 +275,7 @@ type ListQuizzesRow struct {
 	Status          string
 	GameType        string
 	BreakAfterRound int32
+	PriceKopecks    int64
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	OpenFlags       int64
@@ -299,6 +306,7 @@ func (q *Queries) ListQuizzes(ctx context.Context, arg ListQuizzesParams) ([]Lis
 			&i.Status,
 			&i.GameType,
 			&i.BreakAfterRound,
+			&i.PriceKopecks,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.OpenFlags,
@@ -320,9 +328,10 @@ SET title = $2,
     status = $4,
     game_type = $5,
     break_after_round = $6,
+    price_kopecks = $7,
     updated_at = now()
 WHERE id = $1
-RETURNING id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at
+RETURNING id, title, description, owner_id, status, game_type, break_after_round, price_kopecks, created_at, updated_at
 `
 
 type UpdateQuizParams struct {
@@ -332,6 +341,7 @@ type UpdateQuizParams struct {
 	Status          string
 	GameType        string
 	BreakAfterRound int32
+	PriceKopecks    int64
 }
 
 type UpdateQuizRow struct {
@@ -342,6 +352,7 @@ type UpdateQuizRow struct {
 	Status          string
 	GameType        string
 	BreakAfterRound int32
+	PriceKopecks    int64
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 }
@@ -354,6 +365,7 @@ func (q *Queries) UpdateQuiz(ctx context.Context, arg UpdateQuizParams) (UpdateQ
 		arg.Status,
 		arg.GameType,
 		arg.BreakAfterRound,
+		arg.PriceKopecks,
 	)
 	var i UpdateQuizRow
 	err := row.Scan(
@@ -364,6 +376,7 @@ func (q *Queries) UpdateQuiz(ctx context.Context, arg UpdateQuizParams) (UpdateQ
 		&i.Status,
 		&i.GameType,
 		&i.BreakAfterRound,
+		&i.PriceKopecks,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

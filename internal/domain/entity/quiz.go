@@ -48,6 +48,7 @@ type Quiz struct {
 	Status          QuizStatus
 	GameType        QuizGameType
 	BreakAfterRound int
+	PriceKopecks    int64
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	// OpenModerationFlags — открытые флаги стоп-слов; заполняется только в списках,
@@ -64,6 +65,7 @@ type PublicGame struct {
 	OwnerID        uuid.UUID
 	GameType       QuizGameType
 	QuestionsCount int
+	PriceKopecks   int64
 	CreatedAt      time.Time
 }
 
@@ -119,8 +121,8 @@ func CanEditQuiz(role Role, userID, ownerID uuid.UUID) bool {
 	return role == RoleEditor && userID == ownerID
 }
 
-// Играть (открывать экран ведущего) может любой авторизованный пользователь
-// в любую опубликованную игру. Редактирование по-прежнему ограничено CanEditQuiz.
-func CanIssueHostToken(_ Role, _, _ uuid.UUID, status QuizStatus) bool {
-	return status == QuizStatusPublished
+// Бесплатную игру может запустить любой авторизованный пользователь.
+// Платную — автор, админ или пользователь с записью в billing_entitlements.
+func CanIssueHostToken(role Role, userID, ownerID uuid.UUID, status QuizStatus, priceKopecks int64) bool {
+	return status == QuizStatusPublished && (priceKopecks == 0 || role == RoleAdmin || userID == ownerID)
 }

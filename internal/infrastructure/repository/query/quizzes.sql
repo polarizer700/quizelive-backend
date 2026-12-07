@@ -1,15 +1,15 @@
 -- name: CreateQuiz :one
 INSERT INTO quizzes (title, description, owner_id, status, game_type, break_after_round)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at;
+RETURNING id, title, description, owner_id, status, game_type, break_after_round, price_kopecks, created_at, updated_at;
 
 -- name: GetQuiz :one
-SELECT id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at
+SELECT id, title, description, owner_id, status, game_type, break_after_round, price_kopecks, created_at, updated_at
 FROM quizzes
 WHERE id = $1;
 
 -- name: ListQuizzes :many
-SELECT id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at,
+SELECT id, title, description, owner_id, status, game_type, break_after_round, price_kopecks, created_at, updated_at,
        (SELECT COUNT(*) FROM moderation_flags mf
         WHERE mf.quiz_id = quizzes.id AND mf.status = 'open')::bigint AS open_flags
 FROM quizzes
@@ -43,16 +43,17 @@ SET title = $2,
     status = $4,
     game_type = $5,
     break_after_round = $6,
+    price_kopecks = $7,
     updated_at = now()
 WHERE id = $1
-RETURNING id, title, description, owner_id, status, game_type, break_after_round, created_at, updated_at;
+RETURNING id, title, description, owner_id, status, game_type, break_after_round, price_kopecks, created_at, updated_at;
 
 -- name: DeleteQuiz :exec
 DELETE FROM quizzes
 WHERE id = $1;
 
 -- name: ListPublicGames :many
-SELECT q.id, q.title, q.description, q.owner_id, q.game_type, q.created_at,
+SELECT q.id, q.title, q.description, q.owner_id, q.game_type, q.created_at, q.price_kopecks,
        (SELECT COUNT(*) FROM questions WHERE quiz_id = q.id)::bigint AS questions_count
 FROM quizzes q
 WHERE q.status = 'published'

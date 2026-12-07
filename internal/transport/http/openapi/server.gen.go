@@ -26,6 +26,19 @@ const (
 	SignupCtaClicked AnalyticsEventRequestEventName = "signup_cta_clicked"
 )
 
+// Defines values for BillingOrderStatus.
+const (
+	Paid     BillingOrderStatus = "paid"
+	Pending  BillingOrderStatus = "pending"
+	Refunded BillingOrderStatus = "refunded"
+)
+
+// Defines values for CheckoutSource.
+const (
+	CheckoutSourceAdmin   CheckoutSource = "admin"
+	CheckoutSourceLanding CheckoutSource = "landing"
+)
+
 // Defines values for ModerationField.
 const (
 	OptionText       ModerationField = "option_text"
@@ -79,9 +92,9 @@ const (
 
 // Defines values for UserRole.
 const (
-	Admin  UserRole = "admin"
-	Editor UserRole = "editor"
-	Host   UserRole = "host"
+	UserRoleAdmin  UserRole = "admin"
+	UserRoleEditor UserRole = "editor"
+	UserRoleHost   UserRole = "host"
 )
 
 // AnalyticsEventRequest defines model for AnalyticsEventRequest.
@@ -126,9 +139,48 @@ type AuthResponse struct {
 	User      User `json:"user"`
 }
 
+// BillingCheckout defines model for BillingCheckout.
+type BillingCheckout struct {
+	AmountKopecks int64              `json:"amount_kopecks"`
+	CreatedAt     time.Time          `json:"created_at"`
+	Id            openapi_types.UUID `json:"id"`
+	InvoiceId     int64              `json:"invoice_id"`
+	PaidAt        *time.Time         `json:"paid_at,omitempty"`
+	PaymentUrl    string             `json:"payment_url"`
+	QuizId        openapi_types.UUID `json:"quiz_id"`
+	Source        CheckoutSource     `json:"source"`
+	Status        BillingOrderStatus `json:"status"`
+	Title         string             `json:"title"`
+}
+
+// BillingOrder defines model for BillingOrder.
+type BillingOrder struct {
+	AmountKopecks int64              `json:"amount_kopecks"`
+	CreatedAt     time.Time          `json:"created_at"`
+	Id            openapi_types.UUID `json:"id"`
+	InvoiceId     int64              `json:"invoice_id"`
+	PaidAt        *time.Time         `json:"paid_at,omitempty"`
+	QuizId        openapi_types.UUID `json:"quiz_id"`
+	Source        CheckoutSource     `json:"source"`
+	Status        BillingOrderStatus `json:"status"`
+	Title         string             `json:"title"`
+}
+
+// BillingOrderStatus defines model for BillingOrderStatus.
+type BillingOrderStatus string
+
 // CategoryList defines model for CategoryList.
 type CategoryList struct {
 	Items []string `json:"items"`
+}
+
+// CheckoutSource defines model for CheckoutSource.
+type CheckoutSource string
+
+// CreateCheckoutRequest defines model for CreateCheckoutRequest.
+type CreateCheckoutRequest struct {
+	QuizId openapi_types.UUID `json:"quiz_id"`
+	Source CheckoutSource     `json:"source"`
 }
 
 // CreateQuizRequest defines model for CreateQuizRequest.
@@ -277,6 +329,7 @@ type PublicGame struct {
 	GameType       QuizGameType       `json:"game_type"`
 	Id             openapi_types.UUID `json:"id"`
 	OwnerId        openapi_types.UUID `json:"owner_id"`
+	PriceKopecks   int64              `json:"price_kopecks"`
 	QuestionsCount int                `json:"questions_count"`
 	Title          string             `json:"title"`
 }
@@ -339,6 +392,7 @@ type Quiz struct {
 	// OpenModerationFlags Открытые флаги стоп-слов; заполняется только в списках, больше нуля — публикация заблокирована
 	OpenModerationFlags *int               `json:"open_moderation_flags,omitempty"`
 	OwnerId             openapi_types.UUID `json:"owner_id"`
+	PriceKopecks        int64              `json:"price_kopecks"`
 	Status              QuizStatus         `json:"status"`
 	Title               string             `json:"title"`
 	UpdatedAt           time.Time          `json:"updated_at"`
@@ -467,9 +521,10 @@ type UpdateQuizRequest struct {
 	// - quiz — викторина, вопросы подряд;
 	// - pub_quiz — квиз, вопросы сгруппированы категориями в раунды, возможен перерыв;
 	// - jeopardy — своя игра, категории как темы.
-	GameType *QuizGameType `json:"game_type,omitempty"`
-	Status   *QuizStatus   `json:"status,omitempty"`
-	Title    *string       `json:"title,omitempty"`
+	GameType     *QuizGameType `json:"game_type,omitempty"`
+	PriceKopecks *int64        `json:"price_kopecks,omitempty"`
+	Status       *QuizStatus   `json:"status,omitempty"`
+	Title        *string       `json:"title,omitempty"`
 }
 
 // UpdateUserRequest defines model for UpdateUserRequest.
@@ -631,6 +686,9 @@ type ResetPasswordJSONRequestBody = ResetPasswordRequest
 // VerifyEmailJSONRequestBody defines body for VerifyEmail for application/json ContentType.
 type VerifyEmailJSONRequestBody = VerifyEmailRequest
 
+// CreateCheckoutJSONRequestBody defines body for CreateCheckout for application/json ContentType.
+type CreateCheckoutJSONRequestBody = CreateCheckoutRequest
+
 // ResolveModerationFlagJSONRequestBody defines body for ResolveModerationFlag for application/json ContentType.
 type ResolveModerationFlagJSONRequestBody = UpdateModerationFlagRequest
 
@@ -693,6 +751,15 @@ type ServerInterface interface {
 
 	// (POST /api/v1/auth/verify-email)
 	VerifyEmail(w http.ResponseWriter, r *http.Request)
+
+	// (POST /api/v1/billing/checkout)
+	CreateCheckout(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/v1/billing/library)
+	GetBillingLibrary(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/v1/billing/orders/{orderId})
+	GetBillingOrder(w http.ResponseWriter, r *http.Request, orderId openapi_types.UUID)
 
 	// (GET /api/v1/categories)
 	ListCategories(w http.ResponseWriter, r *http.Request, params ListCategoriesParams)
@@ -841,6 +908,21 @@ func (_ Unimplemented) ResetPassword(w http.ResponseWriter, r *http.Request) {
 
 // (POST /api/v1/auth/verify-email)
 func (_ Unimplemented) VerifyEmail(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/billing/checkout)
+func (_ Unimplemented) CreateCheckout(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/billing/library)
+func (_ Unimplemented) GetBillingLibrary(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/billing/orders/{orderId})
+func (_ Unimplemented) GetBillingOrder(w http.ResponseWriter, r *http.Request, orderId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1131,6 +1213,77 @@ func (siw *ServerInterfaceWrapper) VerifyEmail(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.VerifyEmail(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCheckout operation middleware
+func (siw *ServerInterfaceWrapper) CreateCheckout(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCheckout(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBillingLibrary operation middleware
+func (siw *ServerInterfaceWrapper) GetBillingLibrary(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBillingLibrary(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBillingOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetBillingOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "orderId" -------------
+	var orderId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orderId", chi.URLParam(r, "orderId"), &orderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "orderId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBillingOrder(w, r, orderId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2495,6 +2648,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/auth/verify-email", wrapper.VerifyEmail)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/billing/checkout", wrapper.CreateCheckout)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/billing/library", wrapper.GetBillingLibrary)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/billing/orders/{orderId}", wrapper.GetBillingOrder)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/categories", wrapper.ListCategories)
 	})
 	r.Group(func(r chi.Router) {
@@ -2830,6 +2992,119 @@ func (response VerifyEmail400JSONResponse) VisitVerifyEmailResponse(w http.Respo
 	return json.NewEncoder(w).Encode(response)
 }
 
+type CreateCheckoutRequestObject struct {
+	Body *CreateCheckoutJSONRequestBody
+}
+
+type CreateCheckoutResponseObject interface {
+	VisitCreateCheckoutResponse(w http.ResponseWriter) error
+}
+
+type CreateCheckout200JSONResponse BillingCheckout
+
+func (response CreateCheckout200JSONResponse) VisitCreateCheckoutResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateCheckout400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateCheckout400JSONResponse) VisitCreateCheckoutResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateCheckout401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateCheckout401JSONResponse) VisitCreateCheckoutResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateCheckout404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateCheckout404JSONResponse) VisitCreateCheckoutResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateCheckout409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateCheckout409JSONResponse) VisitCreateCheckoutResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetBillingLibraryRequestObject struct {
+}
+
+type GetBillingLibraryResponseObject interface {
+	VisitGetBillingLibraryResponse(w http.ResponseWriter) error
+}
+
+type GetBillingLibrary200JSONResponse PublicGameList
+
+func (response GetBillingLibrary200JSONResponse) VisitGetBillingLibraryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetBillingLibrary401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetBillingLibrary401JSONResponse) VisitGetBillingLibraryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetBillingOrderRequestObject struct {
+	OrderId openapi_types.UUID `json:"orderId"`
+}
+
+type GetBillingOrderResponseObject interface {
+	VisitGetBillingOrderResponse(w http.ResponseWriter) error
+}
+
+type GetBillingOrder200JSONResponse BillingOrder
+
+func (response GetBillingOrder200JSONResponse) VisitGetBillingOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetBillingOrder401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetBillingOrder401JSONResponse) VisitGetBillingOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetBillingOrder404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetBillingOrder404JSONResponse) VisitGetBillingOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListCategoriesRequestObject struct {
 	Params ListCategoriesParams
 }
@@ -2869,15 +3144,6 @@ type ListPublicGames200JSONResponse PublicGameList
 func (response ListPublicGames200JSONResponse) VisitListPublicGamesResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
-
-	return json.NewEncoder(w).Encode(response)
-}
-
-type ListPublicGames401JSONResponse struct{ UnauthorizedJSONResponse }
-
-func (response ListPublicGames401JSONResponse) VisitListPublicGamesResponse(w http.ResponseWriter) error {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(401)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -4375,6 +4641,15 @@ type StrictServerInterface interface {
 	// (POST /api/v1/auth/verify-email)
 	VerifyEmail(ctx context.Context, request VerifyEmailRequestObject) (VerifyEmailResponseObject, error)
 
+	// (POST /api/v1/billing/checkout)
+	CreateCheckout(ctx context.Context, request CreateCheckoutRequestObject) (CreateCheckoutResponseObject, error)
+
+	// (GET /api/v1/billing/library)
+	GetBillingLibrary(ctx context.Context, request GetBillingLibraryRequestObject) (GetBillingLibraryResponseObject, error)
+
+	// (GET /api/v1/billing/orders/{orderId})
+	GetBillingOrder(ctx context.Context, request GetBillingOrderRequestObject) (GetBillingOrderResponseObject, error)
+
 	// (GET /api/v1/categories)
 	ListCategories(ctx context.Context, request ListCategoriesRequestObject) (ListCategoriesResponseObject, error)
 
@@ -4737,6 +5012,87 @@ func (sh *strictHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(VerifyEmailResponseObject); ok {
 		if err := validResponse.VisitVerifyEmailResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCheckout operation middleware
+func (sh *strictHandler) CreateCheckout(w http.ResponseWriter, r *http.Request) {
+	var request CreateCheckoutRequestObject
+
+	var body CreateCheckoutJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateCheckout(ctx, request.(CreateCheckoutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCheckout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateCheckoutResponseObject); ok {
+		if err := validResponse.VisitCreateCheckoutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBillingLibrary operation middleware
+func (sh *strictHandler) GetBillingLibrary(w http.ResponseWriter, r *http.Request) {
+	var request GetBillingLibraryRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBillingLibrary(ctx, request.(GetBillingLibraryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBillingLibrary")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBillingLibraryResponseObject); ok {
+		if err := validResponse.VisitGetBillingLibraryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBillingOrder operation middleware
+func (sh *strictHandler) GetBillingOrder(w http.ResponseWriter, r *http.Request, orderId openapi_types.UUID) {
+	var request GetBillingOrderRequestObject
+
+	request.OrderId = orderId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBillingOrder(ctx, request.(GetBillingOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBillingOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBillingOrderResponseObject); ok {
+		if err := validResponse.VisitGetBillingOrderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

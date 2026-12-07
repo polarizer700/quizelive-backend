@@ -24,6 +24,7 @@ type Server struct {
 	auth          *usecase.Auth
 	users         *usecase.Users
 	quizzes       *usecase.Quizzes
+	billing       *usecase.Billing
 	questions     *usecase.Questions
 	rounds        *usecase.Rounds
 	moderation    *usecase.Moderation
@@ -34,12 +35,14 @@ type Server struct {
 	corsOrigins   []string
 	mediaDir      string
 	serveMedia    bool
+	publicAppURL  string
 }
 
 func NewServer(
 	auth *usecase.Auth,
 	users *usecase.Users,
 	quizzes *usecase.Quizzes,
+	billing *usecase.Billing,
 	questions *usecase.Questions,
 	rounds *usecase.Rounds,
 	moderation *usecase.Moderation,
@@ -50,11 +53,13 @@ func NewServer(
 	corsOrigins []string,
 	mediaDir string,
 	serveMedia bool,
+	publicAppURL string,
 ) *Server {
 	return &Server{
 		auth:          auth,
 		users:         users,
 		quizzes:       quizzes,
+		billing:       billing,
 		questions:     questions,
 		rounds:        rounds,
 		moderation:    moderation,
@@ -65,6 +70,7 @@ func NewServer(
 		corsOrigins:   corsOrigins,
 		mediaDir:      mediaDir,
 		serveMedia:    serveMedia,
+		publicAppURL:  publicAppURL,
 	}
 }
 
@@ -97,6 +103,12 @@ func (s *Server) Handler() http.Handler {
 		ResponseErrorHandlerFunc: writeUseCaseError,
 	})
 	openapi.HandlerFromMux(api, router)
+	router.Post("/api/v1/billing/robokassa/result", s.robokassaResult)
+	router.Get("/api/v1/billing/robokassa/result", s.robokassaResult)
+	router.Post("/api/v1/billing/robokassa/success", s.robokassaSuccess)
+	router.Get("/api/v1/billing/robokassa/success", s.robokassaSuccess)
+	router.Post("/api/v1/billing/robokassa/fail", s.robokassaFail)
+	router.Get("/api/v1/billing/robokassa/fail", s.robokassaFail)
 	router.Post("/api/v1/quizzes/{quizId}/questions/{questionId}/image", s.uploadQuestionImage)
 	router.Delete("/api/v1/quizzes/{quizId}/questions/{questionId}/image", s.deleteQuestionImage)
 	router.Post("/api/v1/quizzes/{quizId}/questions/{questionId}/audio", s.uploadQuestionAudio)
@@ -139,6 +151,15 @@ func isPublic(r *http.Request) bool {
 
 	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/media/") {
 		return true
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/games/public" {
+		return true
+	}
+	if r.Method == http.MethodPost || r.Method == http.MethodGet {
+		switch r.URL.Path {
+		case "/api/v1/billing/robokassa/result", "/api/v1/billing/robokassa/success", "/api/v1/billing/robokassa/fail":
+			return true
+		}
 	}
 
 	if r.Method != http.MethodPost {

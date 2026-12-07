@@ -30,6 +30,32 @@ type AnswerOption struct {
 	IsCorrect  bool
 }
 
+type BillingEntitlement struct {
+	UserID    uuid.UUID
+	QuizID    uuid.UUID
+	OrderID   uuid.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type BillingEvent struct {
+	InvoiceID  int64
+	ReceivedAt pgtype.Timestamptz
+}
+
+type BillingOrder struct {
+	ID            uuid.UUID
+	InvoiceID     *int64
+	UserID        uuid.UUID
+	QuizID        uuid.UUID
+	TitleSnapshot string
+	AmountKopecks int64
+	Status        string
+	Source        string
+	Provider      string
+	CreatedAt     pgtype.Timestamptz
+	PaidAt        pgtype.Timestamptz
+}
+
 type EmailVerification struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
@@ -138,6 +164,7 @@ type Quiz struct {
 	UpdatedAt       pgtype.Timestamptz
 	GameType        string
 	BreakAfterRound int32
+	PriceKopecks    int64
 }
 
 type RefreshToken struct {

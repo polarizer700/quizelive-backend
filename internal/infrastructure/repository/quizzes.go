@@ -86,6 +86,7 @@ func (r *QuizRepository) Update(ctx context.Context, quiz entity.Quiz) (entity.Q
 		Status:          string(quiz.Status),
 		GameType:        string(quiz.GameType),
 		BreakAfterRound: int32(quiz.BreakAfterRound), // #nosec G115 -- entity.NormalizeGameConfig гарантирует диапазон 0..10
+		PriceKopecks:    quiz.PriceKopecks,
 	})
 	if err != nil {
 		return entity.Quiz{}, mapDB(err)
@@ -122,6 +123,7 @@ func (r *QuizRepository) ListPublic(ctx context.Context, filter repository.Publi
 			OwnerID:        row.OwnerID,
 			GameType:       entity.QuizGameType(row.GameType),
 			QuestionsCount: int(row.QuestionsCount),
+			PriceKopecks:   row.PriceKopecks,
 			CreatedAt:      timeFrom(row.CreatedAt),
 		})
 	}
@@ -221,6 +223,7 @@ func mapQuiz(row sqlcdb.Quiz) entity.Quiz {
 		Status:          entity.QuizStatus(row.Status),
 		GameType:        entity.QuizGameType(row.GameType),
 		BreakAfterRound: int(row.BreakAfterRound),
+		PriceKopecks:    row.PriceKopecks,
 		CreatedAt:       timeFrom(row.CreatedAt),
 		UpdatedAt:       timeFrom(row.UpdatedAt),
 	}
@@ -237,6 +240,7 @@ func quizFromCreate(row sqlcdb.CreateQuizRow) sqlcdb.Quiz {
 		UpdatedAt:       row.UpdatedAt,
 		GameType:        row.GameType,
 		BreakAfterRound: row.BreakAfterRound,
+		PriceKopecks:    row.PriceKopecks,
 	}
 }
 
@@ -251,6 +255,7 @@ func quizFromGet(row sqlcdb.GetQuizRow) sqlcdb.Quiz {
 		UpdatedAt:       row.UpdatedAt,
 		GameType:        row.GameType,
 		BreakAfterRound: row.BreakAfterRound,
+		PriceKopecks:    row.PriceKopecks,
 	}
 }
 
@@ -265,6 +270,7 @@ func quizFromList(row sqlcdb.ListQuizzesRow) sqlcdb.Quiz {
 		UpdatedAt:       row.UpdatedAt,
 		GameType:        row.GameType,
 		BreakAfterRound: row.BreakAfterRound,
+		PriceKopecks:    row.PriceKopecks,
 	}
 }
 
@@ -279,5 +285,6 @@ func quizFromUpdate(row sqlcdb.UpdateQuizRow) sqlcdb.Quiz {
 		UpdatedAt:       row.UpdatedAt,
 		GameType:        row.GameType,
 		BreakAfterRound: row.BreakAfterRound,
+		PriceKopecks:    row.PriceKopecks,
 	}
 }
