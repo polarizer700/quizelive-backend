@@ -66,7 +66,7 @@ type Round struct {
 	QuestionsCount int
 }
 
-// PrepareRound проверяет название и механику раунда.
+// PrepareRound проверяет название и механику раунда и заполняет конфигурацию по умолчанию.
 func PrepareRound(r Round) (Round, error) {
 	r.Title = strings.TrimSpace(r.Title)
 	if n := utf8.RuneCountInString(r.Title); n < 1 || n > 100 {
@@ -75,6 +75,10 @@ func PrepareRound(r Round) (Round, error) {
 
 	if !r.Mechanic.Valid() {
 		return Round{}, domain.FieldErrorf("mechanic", "invalid", "mechanic must be standard, matching, blitz or board_column")
+	}
+
+	if len(r.Config) == 0 {
+		r.Config = []byte("{}")
 	}
 
 	return r, nil

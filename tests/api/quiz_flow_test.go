@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"testing"
 	"time"
@@ -32,30 +33,34 @@ func TestPublishedQuizHostToken(t *testing.T) {
 		t.Skip("integration")
 	}
 
-	if err := exec.Command("docker", "info").Run(); err != nil {
-		t.Skip("docker is not available")
-	}
-
 	ctx := context.Background()
-	pg, err := postgres.Run(ctx, "postgres:17-alpine",
-		postgres.WithDatabase("quizelive"),
-		postgres.WithUsername("quizelive"),
-		postgres.WithPassword("quizelive"),
-		postgres.BasicWaitStrategies(),
-	)
-	if err != nil {
-		t.Fatal(err)
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		if err := exec.Command("docker", "info").Run(); err != nil {
+			t.Skip("docker is not available and TEST_DATABASE_URL is empty")
+		}
+
+		pg, err := postgres.Run(ctx, "postgres:17-alpine",
+			postgres.WithDatabase("quizelive"),
+			postgres.WithUsername("quizelive"),
+			postgres.WithPassword("quizelive"),
+			postgres.BasicWaitStrategies(),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() {
+			_ = pg.Terminate(context.Background())
+		})
+
+		dsn, err = pg.ConnectionString(ctx, "sslmode=disable")
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	t.Cleanup(func() {
-		_ = pg.Terminate(context.Background())
-	})
-
-	dsn, err := pg.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	var err error
 	if err = pgdb.Up(dsn); err != nil {
 		t.Fatal(err)
 	}
@@ -86,6 +91,28 @@ func TestPublishedQuizHostToken(t *testing.T) {
 	}, &login)
 	if status != http.StatusOK || login.AccessToken == "" {
 		t.Fatalf("login status %d token %q", status, login.AccessToken)
+	}
+
+	var jeopardyQuiz struct {
+		ID string `json:"id"`
+	}
+	status = doJSON(t, client, http.MethodPost, httpServer.URL+"/api/v1/quizzes", login.AccessToken, map[string]string{
+		"title":     "Своя игра",
+		"game_type": "jeopardy",
+	}, &jeopardyQuiz)
+	if status != http.StatusCreated || jeopardyQuiz.ID == "" {
+		t.Fatalf("create jeopardy quiz status %d id %q", status, jeopardyQuiz.ID)
+	}
+
+	var category struct {
+		ID string `json:"id"`
+	}
+	status = doJSON(t, client, http.MethodPost, httpServer.URL+"/api/v1/quizzes/"+jeopardyQuiz.ID+"/rounds", login.AccessToken, map[string]string{
+		"title":    "История",
+		"mechanic": "board_column",
+	}, &category)
+	if status != http.StatusCreated || category.ID == "" {
+		t.Fatalf("create category without config status %d id %q", status, category.ID)
 	}
 
 	var quiz struct {
