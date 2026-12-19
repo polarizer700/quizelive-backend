@@ -33,6 +33,7 @@ jobs:
           ssh-keyscan -H '${{ secrets.VPS_HOST }}' >> ~/.ssh/known_hosts
 
       - name: Configure Robokassa
+        if: ${{ vars.ROBOKASSA_ENABLED == 'true' }}
         env:
           KASSA_MERCHANT_LOGIN: ${{ vars.KASSA_MERCHANT_LOGIN }}
           KASSA_PASSWORD_1: ${{ secrets.KASSA_PASSWORD_1 }}
