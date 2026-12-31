@@ -141,6 +141,10 @@ func toQuestion(question entity.Question) openapi.Question {
 		url := question.AudioURL
 		out.AudioUrl = &url
 	}
+	if question.VideoURL != "" {
+		url := question.VideoURL
+		out.VideoUrl = &url
+	}
 
 	return out
 }

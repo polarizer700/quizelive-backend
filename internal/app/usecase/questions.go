@@ -18,6 +18,7 @@ import (
 
 const maxQuestionImageBytes = 5 << 20
 const maxQuestionAudioBytes = 20 << 20
+const maxQuestionVideoBytes = 100 << 20
 
 type Questions struct {
 	quizzes   repository.QuizRepository
@@ -150,6 +151,10 @@ func (s *Questions) Update(ctx context.Context, quizID, questionID uuid.UUID, in
 	prepared.AudioContentType = current.AudioContentType
 	prepared.AudioSizeBytes = current.AudioSizeBytes
 	prepared.AudioURL = current.AudioURL
+	prepared.VideoKey = current.VideoKey
+	prepared.VideoContentType = current.VideoContentType
+	prepared.VideoSizeBytes = current.VideoSizeBytes
+	prepared.VideoURL = current.VideoURL
 
 	question, err := s.questions.Update(ctx, prepared)
 	if err != nil {
@@ -267,6 +272,59 @@ func (s *Questions) DeleteAudio(ctx context.Context, quizID, questionID uuid.UUI
 	return s.withURL(question), nil
 }
 
+func (s *Questions) UploadVideo(ctx context.Context, quizID, questionID uuid.UUID, contentType string, body io.Reader, size int64) (entity.Question, error) {
+	if _, _, err := s.ensureEdit(ctx, quizID); err != nil {
+		return entity.Question{}, err
+	}
+
+	contentType = strings.ToLower(strings.TrimSpace(contentType))
+	ext, ok := videoExt(contentType)
+	if !ok {
+		return entity.Question{}, domain.FieldErrorf("file", "invalid", "video must be mp4 or webm")
+	}
+	if size <= 0 || size > maxQuestionVideoBytes {
+		return entity.Question{}, domain.FieldErrorf("file", "invalid", "video must be up to 100 MB")
+	}
+
+	current, err := s.questions.Get(ctx, quizID, questionID)
+	if err != nil {
+		return entity.Question{}, err
+	}
+
+	key := path.Join("questions", quizID.String(), questionID.String()+"-video."+ext)
+	if err = s.media.Put(ctx, key, contentType, body, size); err != nil {
+		return entity.Question{}, err
+	}
+
+	question, err := s.questions.SetVideo(ctx, quizID, questionID, key, contentType, size)
+	if err != nil {
+		_ = s.media.Delete(ctx, key)
+		return entity.Question{}, err
+	}
+
+	if current.VideoKey != "" && current.VideoKey != key {
+		_ = s.media.Delete(ctx, current.VideoKey)
+	}
+
+	return s.withURL(question), nil
+}
+
+func (s *Questions) DeleteVideo(ctx context.Context, quizID, questionID uuid.UUID) (entity.Question, error) {
+	if _, _, err := s.ensureEdit(ctx, quizID); err != nil {
+		return entity.Question{}, err
+	}
+
+	question, oldKey, err := s.questions.ClearVideo(ctx, quizID, questionID)
+	if err != nil {
+		return entity.Question{}, err
+	}
+	if oldKey != "" {
+		_ = s.media.Delete(ctx, oldKey)
+	}
+
+	return s.withURL(question), nil
+}
+
 func (s *Questions) Delete(ctx context.Context, quizID, questionID uuid.UUID) error {
 	if _, _, err := s.ensureEdit(ctx, quizID); err != nil {
 		return err
@@ -285,6 +343,9 @@ func (s *Questions) Delete(ctx context.Context, quizID, questionID uuid.UUID) er
 	}
 	if current.AudioKey != "" {
 		_ = s.media.Delete(ctx, current.AudioKey)
+	}
+	if current.VideoKey != "" {
+		_ = s.media.Delete(ctx, current.VideoKey)
 	}
 
 	return nil
@@ -305,6 +366,9 @@ func (s *Questions) withURL(question entity.Question) entity.Question {
 	}
 	if question.AudioKey != "" && s.media != nil {
 		question.AudioURL = s.media.URL(question.AudioKey)
+	}
+	if question.VideoKey != "" && s.media != nil {
+		question.VideoURL = s.media.URL(question.VideoKey)
 	}
 
 	return question
@@ -361,6 +425,28 @@ func AudioContentType(filename string) string {
 		return "audio/ogg"
 	case ".wav":
 		return "audio/wav"
+	default:
+		return ""
+	}
+}
+
+func videoExt(contentType string) (string, bool) {
+	switch contentType {
+	case "video/mp4":
+		return "mp4", true
+	case "video/webm":
+		return "webm", true
+	default:
+		return "", false
+	}
+}
+
+func VideoContentType(filename string) string {
+	switch strings.ToLower(path.Ext(filename)) {
+	case ".mp4":
+		return "video/mp4"
+	case ".webm":
+		return "video/webm"
 	default:
 		return ""
 	}

@@ -152,6 +152,9 @@ type Question struct {
 	AudioKey           *string
 	AudioContentType   *string
 	AudioSizeBytes     *int64
+	VideoKey           *string
+	VideoContentType   *string
+	VideoSizeBytes     *int64
 }
 
 type Quiz struct {

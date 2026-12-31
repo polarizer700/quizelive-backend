@@ -40,6 +40,9 @@ func TestRoomHidesAnswersUntilReveal(t *testing.T) {
 	if len(question.Options) != 2 {
 		t.Fatalf("options leaked or dropped: %+v", question.Options)
 	}
+	if question.VideoURL != "http://media.test/question.mp4" {
+		t.Fatalf("video url = %q", question.VideoURL)
+	}
 
 	fast := room.Apply(Command{
 		Kind:       CommandAnswer,
@@ -213,11 +216,12 @@ func TestSpeedBonusShrinks(t *testing.T) {
 
 func sampleRoom() *Room {
 	return NewRoom("4821", uuid.New(), uuid.New(), []Question{{
-		ID:     "q1",
-		Type:   entity.QuestionTypeSingle,
-		Text:   "Столица Франции?",
-		Limit:  20 * time.Second,
-		Points: 100,
+		ID:       "q1",
+		Type:     entity.QuestionTypeSingle,
+		Text:     "Столица Франции?",
+		Limit:    20 * time.Second,
+		Points:   100,
+		VideoURL: "http://media.test/question.mp4",
 		Options: []Option{
 			{ID: "paris", Text: "Париж", IsCorrect: true},
 			{ID: "lyon", Text: "Лион"},

@@ -187,6 +187,8 @@ type QuestionRepository interface {
 	ClearImage(ctx context.Context, quizID, questionID uuid.UUID) (entity.Question, string, error)
 	SetAudio(ctx context.Context, quizID, questionID uuid.UUID, key, contentType string, size int64) (entity.Question, error)
 	ClearAudio(ctx context.Context, quizID, questionID uuid.UUID) (entity.Question, string, error)
+	SetVideo(ctx context.Context, quizID, questionID uuid.UUID, key, contentType string, size int64) (entity.Question, error)
+	ClearVideo(ctx context.Context, quizID, questionID uuid.UUID) (entity.Question, string, error)
 }
 
 type RoundRepository interface {

@@ -46,6 +46,7 @@ type Question struct {
 	Answers  []string
 	ImageURL string
 	AudioURL string
+	VideoURL string
 }
 
 type Result struct {
@@ -690,6 +691,7 @@ func (q Question) public(index, total int, deadline time.Time) QuestionStarted {
 		Options:        options,
 		ImageURL:       q.ImageURL,
 		AudioURL:       q.AudioURL,
+		VideoURL:       q.VideoURL,
 		DeadlineUnixMs: deadline.UnixMilli(),
 	}
 }

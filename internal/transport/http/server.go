@@ -113,6 +113,8 @@ func (s *Server) Handler() http.Handler {
 	router.Delete("/api/v1/quizzes/{quizId}/questions/{questionId}/image", s.deleteQuestionImage)
 	router.Post("/api/v1/quizzes/{quizId}/questions/{questionId}/audio", s.uploadQuestionAudio)
 	router.Delete("/api/v1/quizzes/{quizId}/questions/{questionId}/audio", s.deleteQuestionAudio)
+	router.Post("/api/v1/quizzes/{quizId}/questions/{questionId}/video", s.uploadQuestionVideo)
+	router.Delete("/api/v1/quizzes/{quizId}/questions/{questionId}/video", s.deleteQuestionVideo)
 	if s.serveMedia && s.mediaDir != "" {
 		router.Handle("/media/*", http.StripPrefix("/media/", http.FileServer(http.Dir(s.mediaDir))))
 	}
@@ -182,6 +184,9 @@ func limitBody(next http.Handler) http.Handler {
 		}
 		if strings.HasSuffix(r.URL.Path, "/audio") && (r.Method == http.MethodPost || r.Method == http.MethodPut) {
 			limit = 21 << 20
+		}
+		if strings.HasSuffix(r.URL.Path, "/video") && (r.Method == http.MethodPost || r.Method == http.MethodPut) {
+			limit = 101 << 20
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)

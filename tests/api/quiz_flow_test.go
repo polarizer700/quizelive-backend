@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -151,6 +152,9 @@ func TestPublishedQuizHostToken(t *testing.T) {
 		t.Fatalf("invalid question status %d", status)
 	}
 
+	var question struct {
+		ID string `json:"id"`
+	}
 	status = doJSON(t, client, http.MethodPost, httpServer.URL+"/api/v1/quizzes/"+quiz.ID+"/questions", login.AccessToken, map[string]any{
 		"type":           "single",
 		"text":           "Столица",
@@ -161,9 +165,17 @@ func TestPublishedQuizHostToken(t *testing.T) {
 			{"text": "Берлин", "is_correct": false},
 			{"text": "Париж", "is_correct": true},
 		},
-	}, nil)
+	}, &question)
 	if status != http.StatusCreated {
 		t.Fatalf("question status %d", status)
+	}
+
+	var uploaded struct {
+		VideoURL string `json:"video_url"`
+	}
+	status = doFile(t, client, httpServer.URL+"/api/v1/quizzes/"+quiz.ID+"/questions/"+question.ID+"/video", login.AccessToken, "question.mp4", []byte("test video"), &uploaded)
+	if status != http.StatusOK || uploaded.VideoURL == "" {
+		t.Fatalf("video upload status %d url %q", status, uploaded.VideoURL)
 	}
 
 	published := "published"
@@ -277,6 +289,53 @@ func mustDiskStore(t *testing.T) media.Store {
 		t.Fatal(err)
 	}
 	return store
+}
+
+func doFile(t *testing.T, client *http.Client, url, access, filename string, content []byte, dest any) int {
+	t.Helper()
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = part.Write(content); err != nil {
+		t.Fatal(err)
+	}
+	if err = writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// #nosec G704 -- тестовый хелпер: url всегда адрес локального httptest-сервера
+	req, err := http.NewRequest(http.MethodPost, url, &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+access)
+
+	// #nosec G704 -- запрос идёт только на локальный httptest-сервер
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+
+	payload, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dest != nil && res.StatusCode < 300 && len(payload) > 0 {
+		if err = json.Unmarshal(payload, dest); err != nil {
+			t.Fatalf("decode %s: %v body %s", url, err, payload)
+		}
+	}
+	if res.StatusCode >= 400 {
+		t.Logf("POST %s -> %d %s", url, res.StatusCode, payload)
+	}
+
+	return res.StatusCode
 }
 
 func doJSON(t *testing.T, client *http.Client, method, url, access string, body any, dest any) int {

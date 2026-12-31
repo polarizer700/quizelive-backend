@@ -60,6 +60,7 @@ type QuestionStarted struct {
 	Options        []QuestionOption `json:"options,omitempty"`
 	ImageURL       string           `json:"image_url,omitempty"`
 	AudioURL       string           `json:"audio_url,omitempty"`
+	VideoURL       string           `json:"video_url,omitempty"`
 	DeadlineUnixMs int64            `json:"deadline_unix_ms"`
 }
 

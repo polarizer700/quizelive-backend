@@ -1536,6 +1536,8 @@ components:
           type: string
         audio_url:
           type: string
+        video_url:
+          type: string
         options:
           type: array
           items:

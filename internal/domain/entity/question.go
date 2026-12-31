@@ -55,6 +55,10 @@ type Question struct {
 	AudioContentType string
 	AudioSizeBytes   int64
 	AudioURL         string
+	VideoKey         string
+	VideoContentType string
+	VideoSizeBytes   int64
+	VideoURL         string
 }
 
 // NormalizeTextAnswer приводит вписываемый ответ к виду, в котором он хранится и сравнивается.

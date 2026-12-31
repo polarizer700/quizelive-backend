@@ -357,6 +357,7 @@ type Question struct {
 	TextAnswers  []string     `json:"text_answers"`
 	TimeLimitSec int          `json:"time_limit_sec"`
 	Type         QuestionType `json:"type"`
+	VideoUrl     *string      `json:"video_url,omitempty"`
 }
 
 // QuestionInput defines model for QuestionInput.

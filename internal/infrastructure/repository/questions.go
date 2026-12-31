@@ -118,6 +118,11 @@ func (r *QuestionRepository) ListByQuiz(ctx context.Context, quizID uuid.UUID) (
 		return nil, err
 	}
 
+	videos, err := r.loadMedia(ctx, quizID, "video")
+	if err != nil {
+		return nil, err
+	}
+
 	out := make([]entity.Question, 0, len(rows))
 	for _, row := range rows {
 		question := assemble(row.ID, row.QuizID, row.RoundID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, row.RoundTitle, optionsByQuestion[row.ID], answersByQuestion[row.ID])
@@ -131,6 +136,11 @@ func (r *QuestionRepository) ListByQuiz(ctx context.Context, quizID uuid.UUID) (
 			question.AudioContentType = audio.ContentType
 			question.AudioSizeBytes = audio.Size
 		}
+		if video, ok := videos[row.ID]; ok {
+			question.VideoKey = video.Key
+			question.VideoContentType = video.ContentType
+			question.VideoSizeBytes = video.Size
+		}
 		out = append(out, question)
 	}
 
@@ -143,14 +153,14 @@ type questionMedia struct {
 	Size        int64
 }
 
-// loadMedia читает медиа-поля (image_* или audio_*) вопросов игры одним запросом.
+// loadMedia читает медиа-поля (image_*, audio_* или video_*) вопросов игры одним запросом.
 func (r *QuestionRepository) loadMedia(ctx context.Context, quizID uuid.UUID, kind string) (map[uuid.UUID]questionMedia, error) {
 	query := fmt.Sprintf(`
 		SELECT id, %[1]s_key, %[1]s_content_type, %[1]s_size_bytes
 		FROM questions
 		WHERE quiz_id = $1
 		  AND %[1]s_key IS NOT NULL
-	`, kind) // kind — внутренняя константа вызова ("image"/"audio"), не ввод пользователя
+	`, kind) // kind — внутренняя константа вызова ("image"/"audio"/"video"), не ввод пользователя
 	rows, err := r.pool.Query(ctx, query, quizID)
 	if err != nil {
 		return nil, mapDB(err)
@@ -269,6 +279,62 @@ func (r *QuestionRepository) ClearAudio(ctx context.Context, quizID, questionID 
 		SET audio_key = NULL,
 		    audio_content_type = NULL,
 		    audio_size_bytes = NULL
+		WHERE id = $1
+		  AND quiz_id = $2
+	`, questionID, quizID)
+	if err != nil {
+		return entity.Question{}, "", mapDB(err)
+	}
+
+	question, err := r.Get(ctx, quizID, questionID)
+	if err != nil {
+		return entity.Question{}, "", err
+	}
+	if oldKey == nil {
+		return question, "", nil
+	}
+	return question, *oldKey, nil
+}
+
+func (r *QuestionRepository) SetVideo(ctx context.Context, quizID, questionID uuid.UUID, key, contentType string, size int64) (entity.Question, error) {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE questions
+		SET video_key = $3,
+		    video_content_type = $4,
+		    video_size_bytes = $5
+		WHERE id = $1
+		  AND quiz_id = $2
+	`, questionID, quizID, key, contentType, size)
+	if err != nil {
+		return entity.Question{}, mapDB(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return entity.Question{}, domain.ErrNotFound
+	}
+
+	return r.Get(ctx, quizID, questionID)
+}
+
+func (r *QuestionRepository) ClearVideo(ctx context.Context, quizID, questionID uuid.UUID) (entity.Question, string, error) {
+	var oldKey *string
+	err := r.pool.QueryRow(ctx, `
+		SELECT video_key
+		FROM questions
+		WHERE id = $1
+		  AND quiz_id = $2
+	`, questionID, quizID).Scan(&oldKey)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return entity.Question{}, "", domain.ErrNotFound
+		}
+		return entity.Question{}, "", mapDB(err)
+	}
+
+	_, err = r.pool.Exec(ctx, `
+		UPDATE questions
+		SET video_key = NULL,
+		    video_content_type = NULL,
+		    video_size_bytes = NULL
 		WHERE id = $1
 		  AND quiz_id = $2
 	`, questionID, quizID)
