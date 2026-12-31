@@ -45,6 +45,7 @@ func Module() fx.Option {
 		fx.Provide(repository.NewStopWordRepository),
 		fx.Provide(repository.NewModerationRepository),
 		fx.Provide(repository.NewNotificationRepository),
+		fx.Provide(repository.NewSupportRepository),
 		fx.Provide(asUserRepository),
 		fx.Provide(asAnalyticsRepository),
 		fx.Provide(asRefreshTokenRepository),
@@ -57,11 +58,14 @@ func Module() fx.Option {
 		fx.Provide(asStopWordRepository),
 		fx.Provide(asModerationRepository),
 		fx.Provide(asNotificationRepository),
+		fx.Provide(asSupportRepository),
 		fx.Provide(asQuizScanner),
 		fx.Provide(asPasswordHasher),
 		fx.Provide(asTokenIssuer),
 		fx.Provide(newMailer),
 		fx.Provide(newMediaStore),
+		fx.Provide(newSupportTelegram),
+		fx.Provide(asSupportTelegramSender),
 		fx.Provide(payment.NewRobokassa),
 		fx.Provide(asPaymentProvider),
 		fx.Provide(newAuth),
@@ -69,11 +73,13 @@ func Module() fx.Option {
 		fx.Provide(usecase.NewUsers),
 		fx.Provide(usecase.NewModeration),
 		fx.Provide(usecase.NewNotifications),
+		fx.Provide(usecase.NewSupport),
 		fx.Provide(usecase.NewQuizzes),
 		fx.Provide(usecase.NewBilling),
 		fx.Provide(usecase.NewQuestions),
 		fx.Provide(usecase.NewRounds),
 		fx.Provide(newHTTPServer),
+		fx.Invoke(StartSupportTelegramPoller),
 		fx.Invoke(StartModerationCron),
 	)
 }
@@ -184,6 +190,10 @@ func asNotificationRepository(repo *repository.NotificationRepository) domainrep
 	return repo
 }
 
+func asSupportRepository(repo *repository.SupportRepository) domainrepo.SupportRepository {
+	return repo
+}
+
 func asQuizScanner(moderation *usecase.Moderation) usecase.QuizScanner { return moderation }
 
 func asSessionRepository(repo *repository.SessionRepository) domainrepo.GameSessionRepository {
@@ -206,6 +216,7 @@ func newHTTPServer(
 	rounds *usecase.Rounds,
 	moderation *usecase.Moderation,
 	notifications *usecase.Notifications,
+	support *usecase.Support,
 	analytics *usecase.Analytics,
 	tokens auth.TokenIssuer,
 ) *http.Server {
@@ -218,6 +229,7 @@ func newHTTPServer(
 		rounds,
 		moderation,
 		notifications,
+		support,
 		analytics,
 		tokens,
 		cfg.CookieSecure,

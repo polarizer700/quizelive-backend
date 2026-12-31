@@ -194,6 +194,26 @@ type StopWord struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type SupportMessage struct {
+	ID                uuid.UUID
+	TicketID          uuid.UUID
+	Author            string
+	AuthorName        string
+	Body              string
+	TelegramMessageID *int64
+	TelegramUpdateID  *int64
+	CreatedAt         pgtype.Timestamptz
+}
+
+type SupportTicket struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Subject   string
+	Status    string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type TextAnswer struct {
 	QuestionID      uuid.UUID
 	NormalizedValue string

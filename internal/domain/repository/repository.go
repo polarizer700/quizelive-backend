@@ -166,6 +166,17 @@ type QuizOwnerRef struct {
 	Status  entity.QuizStatus
 }
 
+type SupportRepository interface {
+	Create(ctx context.Context, ticket entity.SupportTicket, message entity.SupportMessage) (entity.SupportTicketDetails, error)
+	List(ctx context.Context, userID *uuid.UUID, page Page) ([]entity.SupportTicket, int64, error)
+	Get(ctx context.Context, id uuid.UUID) (entity.SupportTicketDetails, error)
+	GetByTelegramMessageID(ctx context.Context, telegramMessageID int64) (entity.SupportTicket, error)
+	// AddMessage сохраняет сообщение и уведомление владельца атомарно.
+	AddMessage(ctx context.Context, message entity.SupportMessage, notification *entity.Notification) (entity.SupportMessage, error)
+	SetTelegramMessageID(ctx context.Context, messageID uuid.UUID, telegramMessageID int64) error
+	UpdateStatus(ctx context.Context, id uuid.UUID, status entity.SupportTicketStatus) (entity.SupportTicket, error)
+}
+
 type NotificationRepository interface {
 	Create(ctx context.Context, notification entity.Notification) (entity.Notification, error)
 	ListByUser(ctx context.Context, userID uuid.UUID, page Page) ([]entity.Notification, int64, error)

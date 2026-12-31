@@ -52,14 +52,15 @@ const (
 
 // Defines values for ModerationFlagStatus.
 const (
-	Dismissed ModerationFlagStatus = "dismissed"
-	Open      ModerationFlagStatus = "open"
-	Reviewed  ModerationFlagStatus = "reviewed"
+	ModerationFlagStatusDismissed ModerationFlagStatus = "dismissed"
+	ModerationFlagStatusOpen      ModerationFlagStatus = "open"
+	ModerationFlagStatusReviewed  ModerationFlagStatus = "reviewed"
 )
 
 // Defines values for NotificationType.
 const (
 	NotificationTypeModerationFlag NotificationType = "moderation_flag"
+	NotificationTypeSupportReply   NotificationType = "support_reply"
 )
 
 // Defines values for QuestionType.
@@ -88,6 +89,18 @@ const (
 	BoardColumn RoundMechanic = "board_column"
 	Matching    RoundMechanic = "matching"
 	Standard    RoundMechanic = "standard"
+)
+
+// Defines values for SupportAuthor.
+const (
+	SupportAuthorSupport SupportAuthor = "support"
+	SupportAuthorUser    SupportAuthor = "user"
+)
+
+// Defines values for SupportTicketStatus.
+const (
+	SupportTicketStatusClosed SupportTicketStatus = "closed"
+	SupportTicketStatusOpen   SupportTicketStatus = "open"
 )
 
 // Defines values for UserRole.
@@ -202,6 +215,17 @@ type CreateStopWordRequest struct {
 	Word string `json:"word"`
 }
 
+// CreateSupportMessageRequest defines model for CreateSupportMessageRequest.
+type CreateSupportMessageRequest struct {
+	Message string `json:"message"`
+}
+
+// CreateSupportTicketRequest defines model for CreateSupportTicketRequest.
+type CreateSupportTicketRequest struct {
+	Message string `json:"message"`
+	Subject string `json:"subject"`
+}
+
 // CreateUserRequest defines model for CreateUserRequest.
 type CreateUserRequest struct {
 	Email    openapi_types.Email `json:"email"`
@@ -301,7 +325,7 @@ type Notification struct {
 	ReadAt *time.Time `json:"read_at,omitempty"`
 	Title  string     `json:"title"`
 
-	// Type moderation_flag — модерация нашла стоп-слово в контенте пользователя
+	// Type moderation_flag — модерация; support_reply — новый ответ поддержки
 	Type NotificationType `json:"type"`
 }
 
@@ -314,7 +338,7 @@ type NotificationList struct {
 	Unread int64 `json:"unread"`
 }
 
-// NotificationType moderation_flag — модерация нашла стоп-слово в контенте пользователя
+// NotificationType moderation_flag — модерация; support_reply — новый ответ поддержки
 type NotificationType string
 
 // PublicGame defines model for PublicGame.
@@ -507,6 +531,45 @@ type StopWordList struct {
 	Total int64      `json:"total"`
 }
 
+// SupportAuthor defines model for SupportAuthor.
+type SupportAuthor string
+
+// SupportMessage defines model for SupportMessage.
+type SupportMessage struct {
+	Author     SupportAuthor      `json:"author"`
+	AuthorName string             `json:"author_name"`
+	Body       string             `json:"body"`
+	CreatedAt  time.Time          `json:"created_at"`
+	Id         openapi_types.UUID `json:"id"`
+	TicketId   openapi_types.UUID `json:"ticket_id"`
+}
+
+// SupportTicket defines model for SupportTicket.
+type SupportTicket struct {
+	CreatedAt time.Time           `json:"created_at"`
+	Id        openapi_types.UUID  `json:"id"`
+	Status    SupportTicketStatus `json:"status"`
+	Subject   string              `json:"subject"`
+	UpdatedAt time.Time           `json:"updated_at"`
+	UserEmail openapi_types.Email `json:"user_email"`
+	UserId    openapi_types.UUID  `json:"user_id"`
+}
+
+// SupportTicketDetails defines model for SupportTicketDetails.
+type SupportTicketDetails struct {
+	Messages []SupportMessage `json:"messages"`
+	Ticket   SupportTicket    `json:"ticket"`
+}
+
+// SupportTicketList defines model for SupportTicketList.
+type SupportTicketList struct {
+	Items []SupportTicket `json:"items"`
+	Total int64           `json:"total"`
+}
+
+// SupportTicketStatus defines model for SupportTicketStatus.
+type SupportTicketStatus string
+
 // UpdateModerationFlagRequest defines model for UpdateModerationFlagRequest.
 type UpdateModerationFlagRequest struct {
 	// Status open — ждёт разбора, reviewed — проверено, dismissed — ложное срабатывание.
@@ -526,6 +589,11 @@ type UpdateQuizRequest struct {
 	PriceKopecks *int64        `json:"price_kopecks,omitempty"`
 	Status       *QuizStatus   `json:"status,omitempty"`
 	Title        *string       `json:"title,omitempty"`
+}
+
+// UpdateSupportTicketStatusRequest defines model for UpdateSupportTicketStatusRequest.
+type UpdateSupportTicketStatusRequest struct {
+	Status SupportTicketStatus `json:"status"`
 }
 
 // UpdateUserRequest defines model for UpdateUserRequest.
@@ -580,6 +648,9 @@ type RoundId = openapi_types.UUID
 
 // StopWordId defines model for StopWordId.
 type StopWordId = openapi_types.UUID
+
+// SupportTicketId defines model for SupportTicketId.
+type SupportTicketId = openapi_types.UUID
 
 // UserId defines model for UserId.
 type UserId = openapi_types.UUID
@@ -663,6 +734,12 @@ type ListQuizzesParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 }
 
+// ListSupportTicketsParams defines parameters for ListSupportTickets.
+type ListSupportTicketsParams struct {
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -719,6 +796,15 @@ type ReorderRoundsJSONRequestBody = ReorderRoundsRequest
 
 // UpdateRoundJSONRequestBody defines body for UpdateRound for application/json ContentType.
 type UpdateRoundJSONRequestBody = RoundInput
+
+// CreateSupportTicketJSONRequestBody defines body for CreateSupportTicket for application/json ContentType.
+type CreateSupportTicketJSONRequestBody = CreateSupportTicketRequest
+
+// UpdateSupportTicketStatusJSONRequestBody defines body for UpdateSupportTicketStatus for application/json ContentType.
+type UpdateSupportTicketStatusJSONRequestBody = UpdateSupportTicketStatusRequest
+
+// CreateSupportMessageJSONRequestBody defines body for CreateSupportMessage for application/json ContentType.
+type CreateSupportMessageJSONRequestBody = CreateSupportMessageRequest
 
 // CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
 type CreateUserJSONRequestBody = CreateUserRequest
@@ -851,6 +937,21 @@ type ServerInterface interface {
 
 	// (PATCH /api/v1/quizzes/{quizId}/rounds/{roundId})
 	UpdateRound(w http.ResponseWriter, r *http.Request, quizId QuizId, roundId RoundId)
+
+	// (GET /api/v1/support/tickets)
+	ListSupportTickets(w http.ResponseWriter, r *http.Request, params ListSupportTicketsParams)
+
+	// (POST /api/v1/support/tickets)
+	CreateSupportTicket(w http.ResponseWriter, r *http.Request)
+
+	// (GET /api/v1/support/tickets/{ticketId})
+	GetSupportTicket(w http.ResponseWriter, r *http.Request, ticketId SupportTicketId)
+
+	// (PATCH /api/v1/support/tickets/{ticketId})
+	UpdateSupportTicketStatus(w http.ResponseWriter, r *http.Request, ticketId SupportTicketId)
+
+	// (POST /api/v1/support/tickets/{ticketId}/messages)
+	CreateSupportMessage(w http.ResponseWriter, r *http.Request, ticketId SupportTicketId)
 
 	// (GET /api/v1/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -1074,6 +1175,31 @@ func (_ Unimplemented) DeleteRound(w http.ResponseWriter, r *http.Request, quizI
 
 // (PATCH /api/v1/quizzes/{quizId}/rounds/{roundId})
 func (_ Unimplemented) UpdateRound(w http.ResponseWriter, r *http.Request, quizId QuizId, roundId RoundId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/support/tickets)
+func (_ Unimplemented) ListSupportTickets(w http.ResponseWriter, r *http.Request, params ListSupportTicketsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/support/tickets)
+func (_ Unimplemented) CreateSupportTicket(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/support/tickets/{ticketId})
+func (_ Unimplemented) GetSupportTicket(w http.ResponseWriter, r *http.Request, ticketId SupportTicketId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /api/v1/support/tickets/{ticketId})
+func (_ Unimplemented) UpdateSupportTicketStatus(w http.ResponseWriter, r *http.Request, ticketId SupportTicketId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/support/tickets/{ticketId}/messages)
+func (_ Unimplemented) CreateSupportMessage(w http.ResponseWriter, r *http.Request, ticketId SupportTicketId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2357,6 +2483,160 @@ func (siw *ServerInterfaceWrapper) UpdateRound(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListSupportTickets operation middleware
+func (siw *ServerInterfaceWrapper) ListSupportTickets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSupportTicketsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "limit", r.URL.Query(), &params.Limit)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "offset", r.URL.Query(), &params.Offset)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSupportTickets(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSupportTicket operation middleware
+func (siw *ServerInterfaceWrapper) CreateSupportTicket(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSupportTicket(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSupportTicket operation middleware
+func (siw *ServerInterfaceWrapper) GetSupportTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId SupportTicketId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", chi.URLParam(r, "ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSupportTicket(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSupportTicketStatus operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSupportTicketStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId SupportTicketId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", chi.URLParam(r, "ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSupportTicketStatus(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSupportMessage operation middleware
+func (siw *ServerInterfaceWrapper) CreateSupportMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "ticketId" -------------
+	var ticketId SupportTicketId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ticketId", chi.URLParam(r, "ticketId"), &ticketId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ticketId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, BearerAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSupportMessage(w, r, ticketId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -2746,6 +3026,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/quizzes/{quizId}/rounds/{roundId}", wrapper.UpdateRound)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/support/tickets", wrapper.ListSupportTickets)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/support/tickets", wrapper.CreateSupportTicket)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/support/tickets/{ticketId}", wrapper.GetSupportTicket)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/support/tickets/{ticketId}", wrapper.UpdateSupportTicketStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/support/tickets/{ticketId}/messages", wrapper.CreateSupportMessage)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/users", wrapper.ListUsers)
@@ -4368,6 +4663,228 @@ func (response UpdateRound404JSONResponse) VisitUpdateRoundResponse(w http.Respo
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListSupportTicketsRequestObject struct {
+	Params ListSupportTicketsParams
+}
+
+type ListSupportTicketsResponseObject interface {
+	VisitListSupportTicketsResponse(w http.ResponseWriter) error
+}
+
+type ListSupportTickets200JSONResponse SupportTicketList
+
+func (response ListSupportTickets200JSONResponse) VisitListSupportTicketsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListSupportTickets401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListSupportTickets401JSONResponse) VisitListSupportTicketsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateSupportTicketRequestObject struct {
+	Body *CreateSupportTicketJSONRequestBody
+}
+
+type CreateSupportTicketResponseObject interface {
+	VisitCreateSupportTicketResponse(w http.ResponseWriter) error
+}
+
+type CreateSupportTicket201JSONResponse SupportTicketDetails
+
+func (response CreateSupportTicket201JSONResponse) VisitCreateSupportTicketResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateSupportTicket400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateSupportTicket400JSONResponse) VisitCreateSupportTicketResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateSupportTicket401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateSupportTicket401JSONResponse) VisitCreateSupportTicketResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetSupportTicketRequestObject struct {
+	TicketId SupportTicketId `json:"ticketId"`
+}
+
+type GetSupportTicketResponseObject interface {
+	VisitGetSupportTicketResponse(w http.ResponseWriter) error
+}
+
+type GetSupportTicket200JSONResponse SupportTicketDetails
+
+func (response GetSupportTicket200JSONResponse) VisitGetSupportTicketResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetSupportTicket401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetSupportTicket401JSONResponse) VisitGetSupportTicketResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetSupportTicket403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetSupportTicket403JSONResponse) VisitGetSupportTicketResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetSupportTicket404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetSupportTicket404JSONResponse) VisitGetSupportTicketResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateSupportTicketStatusRequestObject struct {
+	TicketId SupportTicketId `json:"ticketId"`
+	Body     *UpdateSupportTicketStatusJSONRequestBody
+}
+
+type UpdateSupportTicketStatusResponseObject interface {
+	VisitUpdateSupportTicketStatusResponse(w http.ResponseWriter) error
+}
+
+type UpdateSupportTicketStatus200JSONResponse SupportTicket
+
+func (response UpdateSupportTicketStatus200JSONResponse) VisitUpdateSupportTicketStatusResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateSupportTicketStatus400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateSupportTicketStatus400JSONResponse) VisitUpdateSupportTicketStatusResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateSupportTicketStatus401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateSupportTicketStatus401JSONResponse) VisitUpdateSupportTicketStatusResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateSupportTicketStatus403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateSupportTicketStatus403JSONResponse) VisitUpdateSupportTicketStatusResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateSupportTicketStatus404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateSupportTicketStatus404JSONResponse) VisitUpdateSupportTicketStatusResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateSupportMessageRequestObject struct {
+	TicketId SupportTicketId `json:"ticketId"`
+	Body     *CreateSupportMessageJSONRequestBody
+}
+
+type CreateSupportMessageResponseObject interface {
+	VisitCreateSupportMessageResponse(w http.ResponseWriter) error
+}
+
+type CreateSupportMessage201JSONResponse SupportMessage
+
+func (response CreateSupportMessage201JSONResponse) VisitCreateSupportMessageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateSupportMessage400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateSupportMessage400JSONResponse) VisitCreateSupportMessageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateSupportMessage401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateSupportMessage401JSONResponse) VisitCreateSupportMessageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateSupportMessage403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateSupportMessage403JSONResponse) VisitCreateSupportMessageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateSupportMessage404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateSupportMessage404JSONResponse) VisitCreateSupportMessageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateSupportMessage409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateSupportMessage409JSONResponse) VisitCreateSupportMessageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -4740,6 +5257,21 @@ type StrictServerInterface interface {
 
 	// (PATCH /api/v1/quizzes/{quizId}/rounds/{roundId})
 	UpdateRound(ctx context.Context, request UpdateRoundRequestObject) (UpdateRoundResponseObject, error)
+
+	// (GET /api/v1/support/tickets)
+	ListSupportTickets(ctx context.Context, request ListSupportTicketsRequestObject) (ListSupportTicketsResponseObject, error)
+
+	// (POST /api/v1/support/tickets)
+	CreateSupportTicket(ctx context.Context, request CreateSupportTicketRequestObject) (CreateSupportTicketResponseObject, error)
+
+	// (GET /api/v1/support/tickets/{ticketId})
+	GetSupportTicket(ctx context.Context, request GetSupportTicketRequestObject) (GetSupportTicketResponseObject, error)
+
+	// (PATCH /api/v1/support/tickets/{ticketId})
+	UpdateSupportTicketStatus(ctx context.Context, request UpdateSupportTicketStatusRequestObject) (UpdateSupportTicketStatusResponseObject, error)
+
+	// (POST /api/v1/support/tickets/{ticketId}/messages)
+	CreateSupportMessage(ctx context.Context, request CreateSupportMessageRequestObject) (CreateSupportMessageResponseObject, error)
 
 	// (GET /api/v1/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -5941,6 +6473,155 @@ func (sh *strictHandler) UpdateRound(w http.ResponseWriter, r *http.Request, qui
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateRoundResponseObject); ok {
 		if err := validResponse.VisitUpdateRoundResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSupportTickets operation middleware
+func (sh *strictHandler) ListSupportTickets(w http.ResponseWriter, r *http.Request, params ListSupportTicketsParams) {
+	var request ListSupportTicketsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListSupportTickets(ctx, request.(ListSupportTicketsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSupportTickets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSupportTicketsResponseObject); ok {
+		if err := validResponse.VisitListSupportTicketsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSupportTicket operation middleware
+func (sh *strictHandler) CreateSupportTicket(w http.ResponseWriter, r *http.Request) {
+	var request CreateSupportTicketRequestObject
+
+	var body CreateSupportTicketJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateSupportTicket(ctx, request.(CreateSupportTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSupportTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSupportTicketResponseObject); ok {
+		if err := validResponse.VisitCreateSupportTicketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSupportTicket operation middleware
+func (sh *strictHandler) GetSupportTicket(w http.ResponseWriter, r *http.Request, ticketId SupportTicketId) {
+	var request GetSupportTicketRequestObject
+
+	request.TicketId = ticketId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSupportTicket(ctx, request.(GetSupportTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSupportTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSupportTicketResponseObject); ok {
+		if err := validResponse.VisitGetSupportTicketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSupportTicketStatus operation middleware
+func (sh *strictHandler) UpdateSupportTicketStatus(w http.ResponseWriter, r *http.Request, ticketId SupportTicketId) {
+	var request UpdateSupportTicketStatusRequestObject
+
+	request.TicketId = ticketId
+
+	var body UpdateSupportTicketStatusJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateSupportTicketStatus(ctx, request.(UpdateSupportTicketStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSupportTicketStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateSupportTicketStatusResponseObject); ok {
+		if err := validResponse.VisitUpdateSupportTicketStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSupportMessage operation middleware
+func (sh *strictHandler) CreateSupportMessage(w http.ResponseWriter, r *http.Request, ticketId SupportTicketId) {
+	var request CreateSupportMessageRequestObject
+
+	request.TicketId = ticketId
+
+	var body CreateSupportMessageJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateSupportMessage(ctx, request.(CreateSupportMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSupportMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSupportMessageResponseObject); ok {
+		if err := validResponse.VisitCreateSupportMessageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

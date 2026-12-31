@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/polarizer700/quizelive-backend/internal/domain"
 )
@@ -29,7 +30,7 @@ func writeUseCaseError(w http.ResponseWriter, r *http.Request, err error) {
 
 	status, body := mapError(err)
 	if status >= 500 {
-		slog.Error("request failed", "category", "http", "method", r.Method, "path", r.URL.Path, "error", err)
+		slog.Error("request failed", "category", "http", "method", r.Method, "path", r.URL.Path, "error", err, "stacktrace", string(debug.Stack()))
 	}
 
 	w.Header().Set("Content-Type", "application/json")

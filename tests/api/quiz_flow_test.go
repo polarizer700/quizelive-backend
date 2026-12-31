@@ -272,6 +272,7 @@ func newAPI(t *testing.T, pool *pgxpool.Pool, options ...func(*config.Config)) h
 		),
 		moderation,
 		usecase.NewNotifications(repository.NewNotificationRepository(pool)),
+		usecase.NewSupport(repository.NewSupportRepository(pool), nil),
 		usecase.NewAnalytics(analytics),
 		tokens,
 		false,

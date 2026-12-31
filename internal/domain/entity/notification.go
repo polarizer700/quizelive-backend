@@ -6,13 +6,16 @@ import (
 	"github.com/google/uuid"
 )
 
-// NotificationType — о чём уведомление. Пока одно: модерация нашла стоп-слово.
+// NotificationType — событие, о котором уведомляем пользователя.
 type NotificationType string
 
-const NotificationModerationFlag NotificationType = "moderation_flag"
+const (
+	NotificationModerationFlag NotificationType = "moderation_flag"
+	NotificationSupportReply   NotificationType = "support_reply"
+)
 
 func (t NotificationType) Valid() bool {
-	return t == NotificationModerationFlag
+	return t == NotificationModerationFlag || t == NotificationSupportReply
 }
 
 // Notification — внутреннее уведомление админки для конкретного пользователя.

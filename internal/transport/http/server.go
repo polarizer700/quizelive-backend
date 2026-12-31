@@ -2,6 +2,7 @@ package adminhttp
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -29,6 +30,7 @@ type Server struct {
 	rounds        *usecase.Rounds
 	moderation    *usecase.Moderation
 	notifications *usecase.Notifications
+	support       *usecase.Support
 	analytics     *usecase.Analytics
 	tokens        domainauth.TokenIssuer
 	cookieSecure  bool
@@ -47,6 +49,7 @@ func NewServer(
 	rounds *usecase.Rounds,
 	moderation *usecase.Moderation,
 	notifications *usecase.Notifications,
+	support *usecase.Support,
 	analytics *usecase.Analytics,
 	tokens domainauth.TokenIssuer,
 	cookieSecure bool,
@@ -64,6 +67,7 @@ func NewServer(
 		rounds:        rounds,
 		moderation:    moderation,
 		notifications: notifications,
+		support:       support,
 		analytics:     analytics,
 		tokens:        tokens,
 		cookieSecure:  cookieSecure,
@@ -87,7 +91,7 @@ func (s *Server) Handler() http.Handler {
 	// Приложение слушает loopback за Caddy на той же машине: доверяем
 	// X-Forwarded-For только когда пир — loopback, иначе берём сам RemoteAddr.
 	router.Use(middleware.ClientIPFromXFF("127.0.0.1/32", "::1/128"))
-	router.Use(middleware.Recoverer)
+	router.Use(recoverRequests)
 	router.Use(limitBody)
 	router.Use(rateLimitAuth)
 	router.Use(s.bindHTTP)
@@ -120,6 +124,17 @@ func (s *Server) Handler() http.Handler {
 	}
 
 	return router
+}
+
+func recoverRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				writeUseCaseError(w, r, fmt.Errorf("panic: %v", recovered))
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) authenticate(next http.Handler) http.Handler {
