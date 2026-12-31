@@ -38,13 +38,14 @@ func (r *QuestionRepository) Create(ctx context.Context, question entity.Questio
 	}
 
 	row, err := q.CreateQuestion(ctx, sqlcdb.CreateQuestionParams{
-		QuizID:       question.QuizID,
-		RoundID:      question.RoundID,
-		Position:     position,
-		Type:         string(question.Type),
-		Text:         question.Text,
-		TimeLimitSec: int32(question.TimeLimitSec), // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 5..300
-		Points:       int32(question.Points),       // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 1..10000
+		QuizID:          question.QuizID,
+		RoundID:         question.RoundID,
+		Position:        position,
+		Type:            string(question.Type),
+		Text:            question.Text,
+		TimeLimitSec:    int32(question.TimeLimitSec), // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 5..300
+		Points:          int32(question.Points),       // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 1..10000
+		VideoPauseAtSec: nullableVideoPause(question.VideoPauseAtSec),
 	})
 	if err != nil {
 		return entity.Question{}, mapDB(err)
@@ -59,7 +60,7 @@ func (r *QuestionRepository) Create(ctx context.Context, question entity.Questio
 		return entity.Question{}, err
 	}
 
-	return assemble(row.ID, row.QuizID, row.RoundID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, "", options, question.TextAnswers), nil
+	return assemble(row.ID, row.QuizID, row.RoundID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, row.VideoPauseAtSec, "", options, question.TextAnswers), nil
 }
 
 func (r *QuestionRepository) Get(ctx context.Context, quizID, questionID uuid.UUID) (entity.Question, error) {
@@ -125,7 +126,7 @@ func (r *QuestionRepository) ListByQuiz(ctx context.Context, quizID uuid.UUID) (
 
 	out := make([]entity.Question, 0, len(rows))
 	for _, row := range rows {
-		question := assemble(row.ID, row.QuizID, row.RoundID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, row.RoundTitle, optionsByQuestion[row.ID], answersByQuestion[row.ID])
+		question := assemble(row.ID, row.QuizID, row.RoundID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, row.VideoPauseAtSec, row.RoundTitle, optionsByQuestion[row.ID], answersByQuestion[row.ID])
 		if image, ok := images[row.ID]; ok {
 			question.ImageKey = image.Key
 			question.ImageContentType = image.ContentType
@@ -363,11 +364,12 @@ func (r *QuestionRepository) Update(ctx context.Context, question entity.Questio
 	q := r.q.WithTx(tx)
 
 	row, err := q.UpdateQuestion(ctx, sqlcdb.UpdateQuestionParams{
-		ID:           question.ID,
-		Type:         string(question.Type),
-		Text:         question.Text,
-		TimeLimitSec: int32(question.TimeLimitSec), // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 5..300
-		Points:       int32(question.Points),       // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 1..10000
+		ID:              question.ID,
+		Type:            string(question.Type),
+		Text:            question.Text,
+		TimeLimitSec:    int32(question.TimeLimitSec), // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 5..300
+		Points:          int32(question.Points),       // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 1..10000
+		VideoPauseAtSec: nullableVideoPause(question.VideoPauseAtSec),
 	})
 	if err != nil {
 		return entity.Question{}, mapDB(err)
@@ -382,7 +384,7 @@ func (r *QuestionRepository) Update(ctx context.Context, question entity.Questio
 		return entity.Question{}, err
 	}
 
-	return assemble(row.ID, row.QuizID, row.RoundID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, question.RoundTitle, options, question.TextAnswers), nil
+	return assemble(row.ID, row.QuizID, row.RoundID, row.Position, row.Type, row.Text, row.TimeLimitSec, row.Points, row.VideoPauseAtSec, question.RoundTitle, options, question.TextAnswers), nil
 }
 
 func (r *QuestionRepository) Delete(ctx context.Context, quizID, questionID uuid.UUID) error {
@@ -519,6 +521,7 @@ func assemble(
 	position int32,
 	typ, text string,
 	timeLimitSec, points int32,
+	videoPauseAtSec *int32,
 	roundTitle string,
 	options []entity.AnswerOption,
 	answers []string,
@@ -532,16 +535,34 @@ func assemble(
 	}
 
 	return entity.Question{
-		ID:           id,
-		QuizID:       quizID,
-		RoundID:      roundID,
-		Position:     int(position),
-		Type:         entity.QuestionType(typ),
-		Text:         text,
-		TimeLimitSec: int(timeLimitSec),
-		Points:       int(points),
-		RoundTitle:   roundTitle,
-		Options:      options,
-		TextAnswers:  answers,
+		ID:              id,
+		QuizID:          quizID,
+		RoundID:         roundID,
+		Position:        int(position),
+		Type:            entity.QuestionType(typ),
+		Text:            text,
+		TimeLimitSec:    int(timeLimitSec),
+		Points:          int(points),
+		RoundTitle:      roundTitle,
+		Options:         options,
+		TextAnswers:     answers,
+		VideoPauseAtSec: videoPauseSeconds(videoPauseAtSec),
 	}
+}
+
+func nullableVideoPause(seconds int) *int32 {
+	if seconds == 0 {
+		return nil
+	}
+
+	value := int32(seconds) // #nosec G115 -- entity.PrepareQuestion гарантирует диапазон 1..86400
+	return &value
+}
+
+func videoPauseSeconds(value *int32) int {
+	if value == nil {
+		return 0
+	}
+
+	return int(*value)
 }

@@ -145,6 +145,9 @@ func toQuestion(question entity.Question) openapi.Question {
 		url := question.VideoURL
 		out.VideoUrl = &url
 	}
+	if question.VideoPauseAtSec > 0 {
+		out.VideoPauseAtSec = &question.VideoPauseAtSec
+	}
 
 	return out
 }
@@ -178,6 +181,10 @@ func fromQuestionInput(input openapi.QuestionInput) entity.Question {
 
 	if input.TextAnswers != nil {
 		question.TextAnswers = append(question.TextAnswers, (*input.TextAnswers)...)
+	}
+
+	if input.VideoPauseAtSec != nil {
+		question.VideoPauseAtSec = *input.VideoPauseAtSec
 	}
 
 	return question

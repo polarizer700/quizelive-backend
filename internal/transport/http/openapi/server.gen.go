@@ -376,12 +376,13 @@ type Question struct {
 	RoundId  openapi_types.UUID `json:"round_id"`
 
 	// RoundTitle Название раунда, денормализовано для отображения
-	RoundTitle   string       `json:"round_title"`
-	Text         string       `json:"text"`
-	TextAnswers  []string     `json:"text_answers"`
-	TimeLimitSec int          `json:"time_limit_sec"`
-	Type         QuestionType `json:"type"`
-	VideoUrl     *string      `json:"video_url,omitempty"`
+	RoundTitle      string       `json:"round_title"`
+	Text            string       `json:"text"`
+	TextAnswers     []string     `json:"text_answers"`
+	TimeLimitSec    int          `json:"time_limit_sec"`
+	Type            QuestionType `json:"type"`
+	VideoPauseAtSec *int         `json:"video_pause_at_sec,omitempty"`
+	VideoUrl        *string      `json:"video_url,omitempty"`
 }
 
 // QuestionInput defines model for QuestionInput.
@@ -395,6 +396,9 @@ type QuestionInput struct {
 	TextAnswers  *[]string          `json:"text_answers,omitempty"`
 	TimeLimitSec int                `json:"time_limit_sec"`
 	Type         QuestionType       `json:"type"`
+
+	// VideoPauseAtSec Секунда видео, на которой открывается вопрос; после ответа видео продолжается
+	VideoPauseAtSec *int `json:"video_pause_at_sec,omitempty"`
 }
 
 // QuestionType defines model for QuestionType.

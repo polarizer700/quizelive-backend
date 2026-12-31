@@ -155,6 +155,7 @@ type Question struct {
 	VideoKey           *string
 	VideoContentType   *string
 	VideoSizeBytes     *int64
+	VideoPauseAtSec    *int32
 }
 
 type Quiz struct {

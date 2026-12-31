@@ -15,6 +15,7 @@ import (
 
 const (
 	PhaseLobby       = "lobby"
+	PhaseVideo       = "video"
 	PhaseQuestion    = "question"
 	PhaseReveal      = "reveal"
 	PhaseLeaderboard = "leaderboard"
@@ -36,17 +37,18 @@ type Option struct {
 }
 
 type Question struct {
-	ID       string
-	Type     entity.QuestionType
-	Text     string
-	Limit    time.Duration
-	Points   int
-	Category string
-	Options  []Option
-	Answers  []string
-	ImageURL string
-	AudioURL string
-	VideoURL string
+	ID              string
+	Type            entity.QuestionType
+	Text            string
+	Limit           time.Duration
+	Points          int
+	Category        string
+	Options         []Option
+	Answers         []string
+	ImageURL        string
+	AudioURL        string
+	VideoURL        string
+	VideoPauseAtSec int
 }
 
 type Result struct {
@@ -309,7 +311,7 @@ func (r *Room) start(cmd Command) []Delivery {
 		return []Delivery{{ConnID: cmd.ConnID, Msg: errorEnvelope("QUIZ_EMPTY", "в викторине нет вопросов")}}
 	}
 
-	out := r.openQuestion(cmd.Now)
+	out := r.openCurrent(cmd.Now)
 	out[0].StartedAt = cmd.Now
 	return out
 }
@@ -386,6 +388,8 @@ func (r *Room) next(cmd Command) []Delivery {
 	}
 
 	switch r.Phase {
+	case PhaseVideo:
+		return r.openQuestion(cmd.Now)
 	case PhaseQuestion:
 		return r.reveal(cmd.Now)
 	case PhaseReveal:
@@ -400,7 +404,7 @@ func (r *Room) next(cmd Command) []Delivery {
 }
 
 func (r *Room) tick(cmd Command) []Delivery {
-	if cmd.Now.Before(r.deadline) {
+	if r.deadline.IsZero() || cmd.Now.Before(r.deadline) {
 		return nil
 	}
 
@@ -413,6 +417,23 @@ func (r *Room) tick(cmd Command) []Delivery {
 		return r.afterBoard(cmd.Now)
 	default:
 		return nil
+	}
+}
+
+func (r *Room) openCurrent(now time.Time) []Delivery {
+	question := r.Questions[r.Index]
+	if !question.hasVideoPause() {
+		return r.openQuestion(now)
+	}
+
+	r.Phase = PhaseVideo
+	r.answers = map[string]submission{}
+	r.deadline = time.Time{}
+	view := r.questionView(r.Index, r.deadline)
+
+	return []Delivery{
+		{All: true, Msg: r.stateEnvelope(), Disarm: true},
+		{All: true, Msg: Envelope{QuestionStarted: &view}},
 	}
 }
 
@@ -442,14 +463,18 @@ func (r *Room) reveal(now time.Time) []Delivery {
 	}
 
 	r.Phase = PhaseReveal
-	r.deadline = now.Add(RevealHold)
 	revealed := question.reveal()
-
-	return []Delivery{
+	out := []Delivery{
 		{Disarm: true},
 		{All: true, Msg: Envelope{QuestionRevealed: &revealed}},
-		{All: true, Msg: r.stateEnvelope(), ArmTimer: true, Deadline: r.deadline},
 	}
+	if question.hasVideoPause() {
+		r.deadline = time.Time{}
+		return append(out, Delivery{All: true, Msg: r.stateEnvelope()})
+	}
+
+	r.deadline = now.Add(RevealHold)
+	return append(out, Delivery{All: true, Msg: r.stateEnvelope(), ArmTimer: true, Deadline: r.deadline})
 }
 
 func (r *Room) afterReveal(now time.Time) []Delivery {
@@ -503,7 +528,7 @@ func (r *Room) advance(now time.Time) []Delivery {
 		return r.finish()
 	}
 
-	return r.openQuestion(now)
+	return r.openCurrent(now)
 }
 
 func (r *Room) showBoard(now time.Time) []Delivery {
@@ -540,12 +565,12 @@ func (r *Room) finish() []Delivery {
 }
 
 func (r *Room) replay(connID string) []Delivery {
-	if r.Phase != PhaseQuestion && r.Phase != PhaseReveal && r.Phase != PhaseLeaderboard && r.Phase != PhaseFinished {
+	if r.Phase != PhaseVideo && r.Phase != PhaseQuestion && r.Phase != PhaseReveal && r.Phase != PhaseLeaderboard && r.Phase != PhaseFinished {
 		return nil
 	}
 
 	out := make([]Delivery, 0, 2)
-	if r.Phase == PhaseQuestion || r.Phase == PhaseReveal {
+	if r.Phase == PhaseVideo || r.Phase == PhaseQuestion || r.Phase == PhaseReveal {
 		view := r.questionView(r.Index, r.deadline)
 		out = append(out, Delivery{ConnID: connID, Msg: Envelope{QuestionStarted: &view}})
 	}
@@ -675,25 +700,35 @@ func (r *Room) questionView(index int, deadline time.Time) QuestionStarted {
 }
 
 func (q Question) public(index, total int, deadline time.Time) QuestionStarted {
+	deadlineUnixMs := int64(0)
+	if !deadline.IsZero() {
+		deadlineUnixMs = deadline.UnixMilli()
+	}
+
 	options := make([]QuestionOption, 0, len(q.Options))
 	for _, option := range q.Options {
 		options = append(options, QuestionOption{ID: option.ID, Text: option.Text})
 	}
 
 	return QuestionStarted{
-		QuestionID:     q.ID,
-		Index:          index + 1,
-		Total:          total,
-		Text:           q.Text,
-		Type:           string(q.Type),
-		TimeLimitSec:   int(q.Limit / time.Second),
-		Points:         q.Points,
-		Options:        options,
-		ImageURL:       q.ImageURL,
-		AudioURL:       q.AudioURL,
-		VideoURL:       q.VideoURL,
-		DeadlineUnixMs: deadline.UnixMilli(),
+		QuestionID:      q.ID,
+		Index:           index + 1,
+		Total:           total,
+		Text:            q.Text,
+		Type:            string(q.Type),
+		TimeLimitSec:    int(q.Limit / time.Second),
+		Points:          q.Points,
+		Options:         options,
+		ImageURL:        q.ImageURL,
+		AudioURL:        q.AudioURL,
+		VideoURL:        q.VideoURL,
+		VideoPauseAtSec: q.VideoPauseAtSec,
+		DeadlineUnixMs:  deadlineUnixMs,
 	}
+}
+
+func (q Question) hasVideoPause() bool {
+	return q.VideoURL != "" && q.VideoPauseAtSec > 0
 }
 
 func (q Question) reveal() QuestionRevealed {

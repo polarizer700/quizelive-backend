@@ -47,21 +47,22 @@ type QuestionOption struct {
 }
 
 type QuestionStarted struct {
-	QuestionID     string           `json:"question_id"`
-	Index          int              `json:"index"`
-	Total          int              `json:"total"`
-	Text           string           `json:"text"`
-	Type           string           `json:"type"`
-	TimeLimitSec   int              `json:"time_limit_sec"`
-	Points         int              `json:"points"`
-	Category       string           `json:"category,omitempty"`
-	Round          int              `json:"round,omitempty"`
-	RoundTotal     int              `json:"round_total,omitempty"`
-	Options        []QuestionOption `json:"options,omitempty"`
-	ImageURL       string           `json:"image_url,omitempty"`
-	AudioURL       string           `json:"audio_url,omitempty"`
-	VideoURL       string           `json:"video_url,omitempty"`
-	DeadlineUnixMs int64            `json:"deadline_unix_ms"`
+	QuestionID      string           `json:"question_id"`
+	Index           int              `json:"index"`
+	Total           int              `json:"total"`
+	Text            string           `json:"text"`
+	Type            string           `json:"type"`
+	TimeLimitSec    int              `json:"time_limit_sec"`
+	Points          int              `json:"points"`
+	Category        string           `json:"category,omitempty"`
+	Round           int              `json:"round,omitempty"`
+	RoundTotal      int              `json:"round_total,omitempty"`
+	Options         []QuestionOption `json:"options,omitempty"`
+	ImageURL        string           `json:"image_url,omitempty"`
+	AudioURL        string           `json:"audio_url,omitempty"`
+	VideoURL        string           `json:"video_url,omitempty"`
+	VideoPauseAtSec int              `json:"video_pause_at_sec,omitempty"`
+	DeadlineUnixMs  int64            `json:"deadline_unix_ms"`
 }
 
 type AnswerAccepted struct {

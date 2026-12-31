@@ -28,6 +28,27 @@ func TestPrepareSingleQuestion(t *testing.T) {
 	}
 }
 
+func TestPrepareQuestionValidatesVideoPause(t *testing.T) {
+	t.Parallel()
+
+	for _, pause := range []int{-1, 86401} {
+		_, err := PrepareQuestion(Question{
+			Type:            QuestionTypeSingle,
+			Text:            "Вопрос",
+			TimeLimitSec:    20,
+			Points:          100,
+			VideoPauseAtSec: pause,
+			Options: []AnswerOption{
+				{Text: "A", IsCorrect: true},
+				{Text: "B"},
+			},
+		})
+		if err == nil {
+			t.Fatalf("expected validation error for pause %d", pause)
+		}
+	}
+}
+
 func TestPrepareSingleQuestionRejectsTwoCorrect(t *testing.T) {
 	t.Parallel()
 

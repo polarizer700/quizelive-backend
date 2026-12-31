@@ -153,29 +153,48 @@ func TestPublishedQuizHostToken(t *testing.T) {
 	}
 
 	var question struct {
-		ID string `json:"id"`
+		ID              string `json:"id"`
+		VideoPauseAtSec int    `json:"video_pause_at_sec"`
 	}
 	status = doJSON(t, client, http.MethodPost, httpServer.URL+"/api/v1/quizzes/"+quiz.ID+"/questions", login.AccessToken, map[string]any{
-		"type":           "single",
-		"text":           "Столица",
-		"time_limit_sec": 20,
-		"points":         1000,
-		"round_id":       round.ID,
+		"type":               "single",
+		"text":               "Столица",
+		"time_limit_sec":     20,
+		"points":             1000,
+		"round_id":           round.ID,
+		"video_pause_at_sec": 12,
 		"options": []map[string]any{
 			{"text": "Берлин", "is_correct": false},
 			{"text": "Париж", "is_correct": true},
 		},
 	}, &question)
-	if status != http.StatusCreated {
-		t.Fatalf("question status %d", status)
+	if status != http.StatusCreated || question.VideoPauseAtSec != 12 {
+		t.Fatalf("question status %d video pause %d", status, question.VideoPauseAtSec)
+	}
+
+	status = doJSON(t, client, http.MethodPatch, httpServer.URL+"/api/v1/quizzes/"+quiz.ID+"/questions/"+question.ID, login.AccessToken, map[string]any{
+		"type":               "single",
+		"text":               "Столица",
+		"time_limit_sec":     20,
+		"points":             1000,
+		"round_id":           round.ID,
+		"video_pause_at_sec": 18,
+		"options": []map[string]any{
+			{"text": "Берлин", "is_correct": false},
+			{"text": "Париж", "is_correct": true},
+		},
+	}, &question)
+	if status != http.StatusOK || question.VideoPauseAtSec != 18 {
+		t.Fatalf("question update status %d video pause %d", status, question.VideoPauseAtSec)
 	}
 
 	var uploaded struct {
-		VideoURL string `json:"video_url"`
+		VideoURL        string `json:"video_url"`
+		VideoPauseAtSec int    `json:"video_pause_at_sec"`
 	}
 	status = doFile(t, client, httpServer.URL+"/api/v1/quizzes/"+quiz.ID+"/questions/"+question.ID+"/video", login.AccessToken, "question.mp4", []byte("test video"), &uploaded)
-	if status != http.StatusOK || uploaded.VideoURL == "" {
-		t.Fatalf("video upload status %d url %q", status, uploaded.VideoURL)
+	if status != http.StatusOK || uploaded.VideoURL == "" || uploaded.VideoPauseAtSec != 18 {
+		t.Fatalf("video upload status %d url %q pause %d", status, uploaded.VideoURL, uploaded.VideoPauseAtSec)
 	}
 
 	published := "published"

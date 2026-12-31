@@ -59,6 +59,7 @@ type Question struct {
 	VideoContentType string
 	VideoSizeBytes   int64
 	VideoURL         string
+	VideoPauseAtSec  int
 }
 
 // NormalizeTextAnswer приводит вписываемый ответ к виду, в котором он хранится и сравнивается.
@@ -84,6 +85,10 @@ func PrepareQuestion(q Question) (Question, error) {
 
 	if q.Points < 1 || q.Points > 10000 {
 		return Question{}, domain.FieldErrorf("points", "invalid", "points must be 1 to 10000")
+	}
+
+	if q.VideoPauseAtSec < 0 || q.VideoPauseAtSec > 86400 {
+		return Question{}, domain.FieldErrorf("video_pause_at_sec", "invalid", "video pause must be 1 to 86400 seconds")
 	}
 
 	switch q.Type {

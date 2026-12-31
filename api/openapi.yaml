@@ -1618,6 +1618,11 @@ components:
           type: array
           items:
             type: string
+        video_pause_at_sec:
+          type: integer
+          minimum: 1
+          maximum: 86400
+          description: Секунда видео, на которой открывается вопрос; после ответа видео продолжается
     Question:
       type: object
       required: [id, quiz_id, round_id, round_title, position, type, text, time_limit_sec, points, options, text_answers]
@@ -1650,6 +1655,10 @@ components:
           type: string
         video_url:
           type: string
+        video_pause_at_sec:
+          type: integer
+          minimum: 1
+          maximum: 86400
         options:
           type: array
           items:

@@ -118,17 +118,18 @@ func (l *Loader) snapshot(rows []entity.Question) []game.Question {
 		}
 
 		out = append(out, game.Question{
-			ID:       row.ID.String(),
-			Type:     row.Type,
-			Text:     row.Text,
-			Limit:    time.Duration(row.TimeLimitSec) * time.Second,
-			Points:   row.Points,
-			Category: row.RoundTitle,
-			Options:  options,
-			Answers:  append([]string(nil), row.TextAnswers...),
-			ImageURL: mediaURL(l.mediaPublicURL, row.ImageKey, row.ImageURL),
-			AudioURL: mediaURL(l.mediaPublicURL, row.AudioKey, row.AudioURL),
-			VideoURL: mediaURL(l.mediaPublicURL, row.VideoKey, row.VideoURL),
+			ID:              row.ID.String(),
+			Type:            row.Type,
+			Text:            row.Text,
+			Limit:           time.Duration(row.TimeLimitSec) * time.Second,
+			Points:          row.Points,
+			Category:        row.RoundTitle,
+			Options:         options,
+			Answers:         append([]string(nil), row.TextAnswers...),
+			ImageURL:        mediaURL(l.mediaPublicURL, row.ImageKey, row.ImageURL),
+			AudioURL:        mediaURL(l.mediaPublicURL, row.AudioKey, row.AudioURL),
+			VideoURL:        mediaURL(l.mediaPublicURL, row.VideoKey, row.VideoURL),
+			VideoPauseAtSec: row.VideoPauseAtSec,
 		})
 	}
 

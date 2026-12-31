@@ -72,6 +72,78 @@ func TestRoomHidesAnswersUntilReveal(t *testing.T) {
 	}
 }
 
+func TestVideoPauseFlow(t *testing.T) {
+	room := sampleRoom()
+	room.Questions[0].VideoPauseAtSec = 12
+	now := time.Date(2026, 12, 31, 20, 0, 0, 0, time.UTC)
+	room.Apply(Command{Kind: CommandHost, ConnID: "tv", Now: now})
+	room.Apply(Command{Kind: CommandJoin, ConnID: "phone", Nickname: "Аня", Now: now})
+
+	started := room.Apply(Command{Kind: CommandStart, ConnID: "tv", Now: now})
+	if room.Phase != PhaseVideo {
+		t.Fatalf("phase after start = %s, want video", room.Phase)
+	}
+	var intro *QuestionStarted
+	for _, delivery := range started {
+		if delivery.Msg.QuestionStarted != nil {
+			intro = delivery.Msg.QuestionStarted
+		}
+	}
+	if intro == nil || intro.VideoPauseAtSec != 12 || intro.DeadlineUnixMs != 0 {
+		t.Fatalf("video intro = %+v", intro)
+	}
+
+	early := room.Apply(Command{
+		Kind:       CommandAnswer,
+		ConnID:     "phone",
+		QuestionID: "q1",
+		OptionIDs:  []string{"paris"},
+		Now:        now.Add(time.Second),
+	})
+	if early[0].Msg.Error == nil || early[0].Msg.Error.Code != "BAD_PHASE" {
+		t.Fatalf("answer during video = %+v", early[0].Msg)
+	}
+
+	pausedAt := now.Add(12 * time.Second)
+	room.Apply(Command{Kind: CommandNext, ConnID: "tv", Now: pausedAt})
+	if room.Phase != PhaseQuestion || !room.started.Equal(pausedAt) || !room.deadline.Equal(pausedAt.Add(20*time.Second)) {
+		t.Fatalf("question timing: phase=%s started=%v deadline=%v", room.Phase, room.started, room.deadline)
+	}
+
+	room.Apply(Command{
+		Kind:       CommandAnswer,
+		ConnID:     "phone",
+		QuestionID: "q1",
+		OptionIDs:  []string{"paris"},
+		Now:        pausedAt.Add(2 * time.Second),
+	})
+	revealed := room.Apply(Command{Kind: CommandTick, Now: pausedAt.Add(4 * time.Second)})
+	if room.Phase != PhaseReveal || !room.deadline.IsZero() {
+		t.Fatalf("video reveal: phase=%s deadline=%v", room.Phase, room.deadline)
+	}
+	sawReveal := false
+	for _, delivery := range revealed {
+		if delivery.ArmTimer {
+			t.Fatal("video reveal must wait for the video, not a reveal timer")
+		}
+		if delivery.Msg.QuestionRevealed != nil {
+			sawReveal = true
+		}
+	}
+	if !sawReveal {
+		t.Fatal("controllers did not receive the correct answer")
+	}
+
+	if ticked := room.Apply(Command{Kind: CommandTick, Now: now.Add(time.Hour)}); len(ticked) != 0 || room.Phase != PhaseReveal {
+		t.Fatalf("timer advanced video reveal: phase=%s deliveries=%v", room.Phase, ticked)
+	}
+
+	room.Apply(Command{Kind: CommandNext, ConnID: "tv", Now: pausedAt.Add(30 * time.Second)})
+	if room.Phase != PhaseLeaderboard {
+		t.Fatalf("phase after video ended = %s, want leaderboard", room.Phase)
+	}
+}
+
 func TestTextAnswerAndReconnect(t *testing.T) {
 	room := sampleRoom()
 	now := time.Now()

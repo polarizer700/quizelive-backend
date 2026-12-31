@@ -43,30 +43,32 @@ func (q *Queries) CreateOption(ctx context.Context, arg CreateOptionParams) (Ans
 }
 
 const createQuestion = `-- name: CreateQuestion :one
-INSERT INTO questions (quiz_id, round_id, position, type, text, time_limit_sec, points)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, quiz_id, round_id, position, type, text, time_limit_sec, points
+INSERT INTO questions (quiz_id, round_id, position, type, text, time_limit_sec, points, video_pause_at_sec)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, quiz_id, round_id, position, type, text, time_limit_sec, points, video_pause_at_sec
 `
 
 type CreateQuestionParams struct {
-	QuizID       uuid.UUID
-	RoundID      uuid.UUID
-	Position     int32
-	Type         string
-	Text         string
-	TimeLimitSec int32
-	Points       int32
+	QuizID          uuid.UUID
+	RoundID         uuid.UUID
+	Position        int32
+	Type            string
+	Text            string
+	TimeLimitSec    int32
+	Points          int32
+	VideoPauseAtSec *int32
 }
 
 type CreateQuestionRow struct {
-	ID           uuid.UUID
-	QuizID       uuid.UUID
-	RoundID      uuid.UUID
-	Position     int32
-	Type         string
-	Text         string
-	TimeLimitSec int32
-	Points       int32
+	ID              uuid.UUID
+	QuizID          uuid.UUID
+	RoundID         uuid.UUID
+	Position        int32
+	Type            string
+	Text            string
+	TimeLimitSec    int32
+	Points          int32
+	VideoPauseAtSec *int32
 }
 
 func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) (CreateQuestionRow, error) {
@@ -78,6 +80,7 @@ func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) 
 		arg.Text,
 		arg.TimeLimitSec,
 		arg.Points,
+		arg.VideoPauseAtSec,
 	)
 	var i CreateQuestionRow
 	err := row.Scan(
@@ -89,6 +92,7 @@ func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) 
 		&i.Text,
 		&i.TimeLimitSec,
 		&i.Points,
+		&i.VideoPauseAtSec,
 	)
 	return i, err
 }
@@ -156,7 +160,7 @@ func (q *Queries) DeleteTextAnswersByQuestion(ctx context.Context, questionID uu
 }
 
 const getQuestion = `-- name: GetQuestion :one
-SELECT q.id, q.quiz_id, q.round_id, q.position, q.type, q.text, q.time_limit_sec, q.points,
+SELECT q.id, q.quiz_id, q.round_id, q.position, q.type, q.text, q.time_limit_sec, q.points, q.video_pause_at_sec,
        r.title AS round_title
 FROM questions q
 JOIN rounds r ON r.id = q.round_id
@@ -171,15 +175,16 @@ type GetQuestionParams struct {
 }
 
 type GetQuestionRow struct {
-	ID           uuid.UUID
-	QuizID       uuid.UUID
-	RoundID      uuid.UUID
-	Position     int32
-	Type         string
-	Text         string
-	TimeLimitSec int32
-	Points       int32
-	RoundTitle   string
+	ID              uuid.UUID
+	QuizID          uuid.UUID
+	RoundID         uuid.UUID
+	Position        int32
+	Type            string
+	Text            string
+	TimeLimitSec    int32
+	Points          int32
+	VideoPauseAtSec *int32
+	RoundTitle      string
 }
 
 func (q *Queries) GetQuestion(ctx context.Context, arg GetQuestionParams) (GetQuestionRow, error) {
@@ -194,6 +199,7 @@ func (q *Queries) GetQuestion(ctx context.Context, arg GetQuestionParams) (GetQu
 		&i.Text,
 		&i.TimeLimitSec,
 		&i.Points,
+		&i.VideoPauseAtSec,
 		&i.RoundTitle,
 	)
 	return i, err
@@ -234,7 +240,7 @@ func (q *Queries) ListOptionsByQuiz(ctx context.Context, quizID uuid.UUID) ([]An
 }
 
 const listQuestionsByQuiz = `-- name: ListQuestionsByQuiz :many
-SELECT q.id, q.quiz_id, q.round_id, q.position, q.type, q.text, q.time_limit_sec, q.points,
+SELECT q.id, q.quiz_id, q.round_id, q.position, q.type, q.text, q.time_limit_sec, q.points, q.video_pause_at_sec,
        r.title AS round_title
 FROM questions q
 JOIN rounds r ON r.id = q.round_id
@@ -245,15 +251,16 @@ ORDER BY r.position, q.position
 `
 
 type ListQuestionsByQuizRow struct {
-	ID           uuid.UUID
-	QuizID       uuid.UUID
-	RoundID      uuid.UUID
-	Position     int32
-	Type         string
-	Text         string
-	TimeLimitSec int32
-	Points       int32
-	RoundTitle   string
+	ID              uuid.UUID
+	QuizID          uuid.UUID
+	RoundID         uuid.UUID
+	Position        int32
+	Type            string
+	Text            string
+	TimeLimitSec    int32
+	Points          int32
+	VideoPauseAtSec *int32
+	RoundTitle      string
 }
 
 func (q *Queries) ListQuestionsByQuiz(ctx context.Context, quizID uuid.UUID) ([]ListQuestionsByQuizRow, error) {
@@ -274,6 +281,7 @@ func (q *Queries) ListQuestionsByQuiz(ctx context.Context, quizID uuid.UUID) ([]
 			&i.Text,
 			&i.TimeLimitSec,
 			&i.Points,
+			&i.VideoPauseAtSec,
 			&i.RoundTitle,
 		); err != nil {
 			return nil, err
@@ -287,7 +295,7 @@ func (q *Queries) ListQuestionsByQuiz(ctx context.Context, quizID uuid.UUID) ([]
 }
 
 const listQuestionsByRound = `-- name: ListQuestionsByRound :many
-SELECT q.id, q.quiz_id, q.round_id, q.position, q.type, q.text, q.time_limit_sec, q.points,
+SELECT q.id, q.quiz_id, q.round_id, q.position, q.type, q.text, q.time_limit_sec, q.points, q.video_pause_at_sec,
        r.title AS round_title
 FROM questions q
 JOIN rounds r ON r.id = q.round_id
@@ -298,15 +306,16 @@ ORDER BY q.position
 `
 
 type ListQuestionsByRoundRow struct {
-	ID           uuid.UUID
-	QuizID       uuid.UUID
-	RoundID      uuid.UUID
-	Position     int32
-	Type         string
-	Text         string
-	TimeLimitSec int32
-	Points       int32
-	RoundTitle   string
+	ID              uuid.UUID
+	QuizID          uuid.UUID
+	RoundID         uuid.UUID
+	Position        int32
+	Type            string
+	Text            string
+	TimeLimitSec    int32
+	Points          int32
+	VideoPauseAtSec *int32
+	RoundTitle      string
 }
 
 func (q *Queries) ListQuestionsByRound(ctx context.Context, roundID uuid.UUID) ([]ListQuestionsByRoundRow, error) {
@@ -327,6 +336,7 @@ func (q *Queries) ListQuestionsByRound(ctx context.Context, roundID uuid.UUID) (
 			&i.Text,
 			&i.TimeLimitSec,
 			&i.Points,
+			&i.VideoPauseAtSec,
 			&i.RoundTitle,
 		); err != nil {
 			return nil, err
@@ -416,29 +426,32 @@ UPDATE questions
 SET type = $2,
     text = $3,
     time_limit_sec = $4,
-    points = $5
+    points = $5,
+    video_pause_at_sec = $6
 WHERE id = $1
   AND moderation_hidden_at IS NULL
-RETURNING id, quiz_id, round_id, position, type, text, time_limit_sec, points
+RETURNING id, quiz_id, round_id, position, type, text, time_limit_sec, points, video_pause_at_sec
 `
 
 type UpdateQuestionParams struct {
-	ID           uuid.UUID
-	Type         string
-	Text         string
-	TimeLimitSec int32
-	Points       int32
+	ID              uuid.UUID
+	Type            string
+	Text            string
+	TimeLimitSec    int32
+	Points          int32
+	VideoPauseAtSec *int32
 }
 
 type UpdateQuestionRow struct {
-	ID           uuid.UUID
-	QuizID       uuid.UUID
-	RoundID      uuid.UUID
-	Position     int32
-	Type         string
-	Text         string
-	TimeLimitSec int32
-	Points       int32
+	ID              uuid.UUID
+	QuizID          uuid.UUID
+	RoundID         uuid.UUID
+	Position        int32
+	Type            string
+	Text            string
+	TimeLimitSec    int32
+	Points          int32
+	VideoPauseAtSec *int32
 }
 
 func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) (UpdateQuestionRow, error) {
@@ -448,6 +461,7 @@ func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) 
 		arg.Text,
 		arg.TimeLimitSec,
 		arg.Points,
+		arg.VideoPauseAtSec,
 	)
 	var i UpdateQuestionRow
 	err := row.Scan(
@@ -459,6 +473,7 @@ func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) 
 		&i.Text,
 		&i.TimeLimitSec,
 		&i.Points,
+		&i.VideoPauseAtSec,
 	)
 	return i, err
 }
